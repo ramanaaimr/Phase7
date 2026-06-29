@@ -1,0 +1,1543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Causal Explorer Dashboard</title>
+    <style>
+        body, html { margin: 0; padding: 0; width: 100%; height: 100vh; overflow: hidden; font-family: system-ui, -apple-system, sans-serif; display: flex; background-color: #f1f5f9; box-sizing: border-box; }
+        *, *:before, *:after { box-sizing: inherit; }
+
+        #svg-container {
+            flex: 1; height: 100%; background: #ffffff; position: relative; overflow: hidden; cursor: default;   
+            user-select: none; -webkit-user-select: none; -moz-user-select: none; -ms-user-select: none; 
+            touch-action: none;
+        }
+
+        /* Default Desktop Resizer */
+        #resizer { width: 6px; height: 100%; background-color: #cbd5e1; cursor: col-resize; z-index: 20; flex-shrink: 0; transition: background-color 0.2s ease; }
+        #resizer:hover, #resizer.is-dragging { background-color: #00897b; }
+
+        .sidebar-container { width: 38%; min-width: 300px; max-width: 80vw; height: 100%; background-color: #f8fafc; padding: 10px; color: #334155; display: flex; flex-direction: column; justify-content: space-between; box-shadow: -4px 0 15px rgba(0,0,0,0.05); z-index: 10; }
+        .sidebar-content { flex-grow: 1; overflow-y: auto; padding-right: 15px; margin-bottom: 10px; }
+        .sidebar-content::-webkit-scrollbar { width: 8px; }
+        .sidebar-content::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+        .sidebar-content::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .sidebar-footer { flex-shrink: 0; border-top: 2px solid #cbd5e1; padding-top: 10px; background-color: #f8fafc; }
+
+        .welcome-card { background: #ffffff; border-radius: 14px; padding: 25px 20px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); border: 2px solid #e2e8f0; text-align: center; margin-top: 15px; }
+        .welcome-icon { font-size: 40px; margin-bottom: 10px; }
+        .welcome-title { font-size: 24px; font-weight: 800; color: #0f172a; margin-bottom: 10px; margin-top: 0;}
+        .welcome-text { font-size: 16px; color: #64748b; margin-bottom: 20px; line-height: 1.5; }
+        .instruction-box { text-align: left; background: #f1f5f9; border-radius: 10px; padding: 15px; }
+        .instruction-step { display: flex; align-items: flex-start; margin-bottom: 12px; }
+        .instruction-step:last-child { margin-bottom: 0; }
+        .step-number { background: #00897b; color: #ffffff; font-size: 15px; font-weight: bold; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-right: 12px; flex-shrink: 0; }
+        .step-text { font-size: 14px; line-height: 1.4; color: #475569; margin-top: 2px;}
+
+        .card { background: #ffffff; border-radius: 10px; padding: 10px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); border: 2px solid #e2e8f0; margin-bottom: 8px; } 
+        .connection-header-card { background: linear-gradient(135deg, #0f172a, #1e293b); border: none; padding: 8px 12px; margin-bottom: 10px; }
+        .connection-nodes { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
+        .node-pill { padding: 8px 16px; border-radius: 9999px; font-size: 15px; font-weight: bold; text-align: center; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        .cause-pill { background-color: #eff6ff; color: #1d4ed8; border: 2px solid #93c5fd; }
+        .effect-pill { background-color: #f5f3ff; color: #7e22ce; border: 2px solid #c4b5fd; }
+        .connection-arrow { font-size: 20px; color: #94a3b8; font-weight: bold; }
+
+        .total-effect-card { text-align: left; padding: 8px 10px; }                                                                    
+        .effect-inline-row { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+        .card-label { font-size: 13px; text-transform: uppercase; letter-spacing: 0.1em; color: #64748b; font-weight: 700; margin: 0; }
+        .effect-value { font-size: 24px; font-weight: 900; margin: 0; }                                                                
+        .effect-value.positive { color: #16a34a; }
+        .effect-value.negative { color: #dc2626; }
+        .effect-badge { display: inline-block; padding: 4px 10px; border-radius: 9999px; font-size: 11px; font-weight: bold; margin: 0; }
+        .effect-badge.positive { background: #dcfce7; color: #15803d; }
+        .effect-badge.negative { background: #fee2e2; color: #b91c1c; }
+        .effect-description { font-size: 12px; color: #475569; line-height: 1.4; padding-top: 8px; border-top: 2px solid #f1f5f9; margin-bottom: 0; text-align: center; }
+
+        .pathways-section-title { font-size: 14px; font-weight: 800; margin-top: 0; margin-bottom: 10px; display: flex; align-items: center; }
+        .pathways-section-title.positive { color: #1b5e20; }
+        .pathways-section-title.negative { color: #b71c1c; }
+
+        .pathways-list { display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow-y: auto; padding-right: 4px; }
+        .pathways-list::-webkit-scrollbar { width: 6px; }
+        .pathways-list::-webkit-scrollbar-track { background: #f8fafc; border-radius: 3px; }
+        .pathways-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+        .path-row { display: flex; align-items: center; justify-content: space-between; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 4px; margin-right: 6px; transition: all 0.2s ease; cursor: pointer; }
+        .path-row:hover { background: #ffffff; border-color: #00897b; box-shadow: 0 4px 12px rgba(0,137,123,0.08); transform: translateX(4px); }
+        .path-chain { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; flex-grow: 1; }
+        .path-node-badge { background: #ffffff; border: 1px solid #cbd5e1; color: #334155; padding: 2px 6px; border-radius: 4px; font-size: 13px; font-weight: bold; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .path-arrow { font-size: 13px; font-weight: bold; }
+        .path-arrow.positive { color: #16a34a; }
+        .path-arrow.negative { color: #dc2626; }
+        .path-value-badge { font-size: 14px; font-weight: 800; padding: 3px 8px; border-radius: 4px; margin-left: 8px; flex-shrink: 0; }
+        .path-value-badge.positive { background: #e8f5e9; color: #2e7d32; }
+        .path-value-badge.negative { background: #ffebee; color: #c62828; }
+        .no-paths-text { font-size: 13px; color: #94a3b8; font-style: italic; padding: 4px 0; }
+
+        .summary-card { background: #ffffff; border-radius: 12px; padding: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border: 2px solid #e2e8f0; margin-bottom: 12px; }
+        .summary-title { font-size: 14px; font-weight: 800; color: #1e3a8a; margin-bottom: 8px; margin-top:0; border-bottom: 2px solid #f1f5f9; padding-bottom: 8px; }
+        .summary-list { display: flex; flex-direction: column; gap: 6px; }
+        .summary-item { font-size: 12px; line-height: 1.4; color: #475569; }
+        .summary-item strong { color: #0f172a; }
+
+        .toggle-box { display: flex; gap: 8px; width: 100%; flex-wrap: wrap; }
+        .btn-html { flex: 1; padding: 10px 8px; font-size: 13px; font-weight: bold; border-radius: 8px; border: 2px solid #90a4ae; background-color: #cfd8dc; color: #546e7a; cursor: pointer; text-align: center; transition: all 0.2s ease; }
+        .btn-html.active-lang { background-color: #00897b; border-color: #004d40; color: #ffffff; }
+        .btn-html.btn-paths { flex: 1.5; background-color: #f1f5f9; border-color: #cbd5e1; color: #475569; }
+        .btn-html.btn-paths.active-paths { background-color: #37474f; border-color: #21272a; color: #ffffff; }
+
+        .zoom-controls { display: none; position: absolute; bottom: 15px; right: 15px; z-index: 50; flex-direction: column; gap: 8px; }
+        .zoom-btn { width: 44px; height: 44px; background: #ffffff; border: 2px solid #cbd5e1; border-radius: 8px; font-size: 24px; font-weight: bold; color: #334155; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 6px rgba(0,0,0,0.1); cursor: pointer; user-select: none; }
+        .zoom-btn:active { background: #e2e8f0; }
+
+        @media (max-width: 768px) {
+            body, html { flex-direction: column; height: 100%; overflow: auto; }
+            #svg-container { flex: none; height: 55vh; width: 100%; touch-action: none; }
+
+            /* UPDATED MOBILE RESIZER: Horizontal Draggable Bar */
+            #resizer { 
+                display: block; 
+                width: 100%; 
+                height: 16px; 
+                cursor: row-resize; 
+                background-color: #e2e8f0;
+                border-top: 1px solid #cbd5e1;
+                border-bottom: 1px solid #cbd5e1;
+                background-image: repeating-linear-gradient(to right, #94a3b8 0, #94a3b8 2px, transparent 2px, transparent 6px);
+                background-size: 32px 100%;
+                background-position: center;
+                background-repeat: no-repeat;
+            }
+            #resizer:hover, #resizer.is-dragging { background-color: #cbd5e1; }
+
+            .sidebar-container { width: 100% !important; max-width: 100%; flex: 1; height: auto; min-height: 20vh; padding: 10px; }
+            .zoom-controls { display: flex; }
+            .node-has-tip { cursor: pointer; }
+        }
+        </style>
+</head>
+<body>
+    <div id="svg-container">
+        <svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0.00 0.00 6000.00 3560.00" preserveAspectRatio="xMidYMid meet" overflow="visible">
+<defs><filter id="node-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter><filter id="edge-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs><g id="graph-layer"><g id="graph0" class="graph" transform="scale(0.205299 0.205299) rotate(0) translate(4 17335.06)">
+<polygon fill="#f8fafb" stroke="none" points="-4,4 -4,-17335.06 29221.73,-17335.06 29221.73,4 -4,4" />
+<text xml:space="preserve" text-anchor="middle" x="14608.86" y="-16947.06" font-family="Helvetica,sans-Serif" font-size="400.00" fill="#1a1a2e">Ohasama Phase 7 | Whole_Cohort | N_CCA=194 | Features=38</text>
+
+<g id="node1" class="node node-has-tip" data-nodeid="gender" data-label-en="SEX" data-label-jp="性別" data-tooltip="Demographics: Gender" data-parents="">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="23597.83" cy="-16581" rx="514.53" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="23597.83" y="-16456.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">SEX</text>
+</g>
+
+<g id="node4" class="node node-has-tip" data-nodeid="h_hbp_morning_sbp_mean" data-label-en="hms_a" data-label-jp="平均(朝SBP)自宅" data-tooltip="HBP: Morning SBP Mean" data-parents="gender:0.249356,h_hbp_morning_sbp_std:0.412064,hematology_monocyte_count:-0.185038,liverfn_gamma_gtp:0.156477">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="9814.83" cy="-13766" rx="1504.65" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="9814.83" y="-13641.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">平均(朝SBP)自宅</text>
+</g>
+
+<g id="edge2" class="edge">
+<title>gender-&gt;h_hbp_morning_sbp_mean</title>
+<path fill="none" stroke="#1b5e20" stroke-width="12.47" d="M23083.09,-16578.66C21402.98,-16570.02 16092.92,-16507.98 14442.83,-16071.25 12875.3,-15656.37 11215.39,-14679.52 10374.13,-14140.47" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="12.47" points="10469.11,-13994.02 10239.97,-14053.71 10279.54,-14287.16 10469.11,-13994.02" />
+<text xml:space="preserve" text-anchor="middle" x="13223.15" y="-15077.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.25</text>
+</g>
+
+<g id="node8" class="node node-has-tip" data-nodeid="h_hbp_morning_dbp_std" data-label-en="hmd_sd" data-label-jp="標準偏差(朝DBP)自宅" data-tooltip="HBP: Morning DBP StD" data-parents="gender:0.164524,age_at_gtt:-0.208058,h_hbp_morning_sbp_std:0.556084">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="5605.83" cy="-13766" rx="1847.78" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="5605.83" y="-13641.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">標準偏差(朝DBP)自宅</text>
+</g>
+
+<g id="edge12" class="edge">
+<title>gender-&gt;h_hbp_morning_dbp_std</title>
+<path fill="none" stroke="#1b5e20" stroke-width="8.23" d="M23083.75,-16565.08C21664.28,-16520.45 17712.26,-16372.04 16449.83,-16071.25 15148.1,-15761.09 14963.02,-15262.92 13672.83,-14907.77 12504.99,-14586.3 9289.02,-14184.37 7288.14,-13953.53" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="8.23" points="7301.45,-13839.13 7129.34,-13935.27 7275.15,-14067.96 7301.45,-13839.13" />
+<text xml:space="preserve" text-anchor="middle" x="15436.94" y="-15077.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.16</text>
+</g>
+
+<g id="node14" class="node node-has-tip" data-nodeid="hematology_rbc_count" data-label-en="RBC" data-label-jp="赤血球数" data-tooltip="Hematology : Red Blood Cell Count" data-parents="gender:0.372610,age_at_gtt:-0.281058,phy_waist_circumference:0.200833,renalfn_creatinine:-0.231497">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="7299.83" cy="-5598" rx="722.95" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="7299.83" y="-5435.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">赤血球数</text>
+</g>
+
+<g id="edge23" class="edge">
+<title>gender-&gt;hematology_rbc_count</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M23083.64,-16566.47C22058.62,-16521.62 19708.47,-16328.33 17952.83,-15496.23 17188.02,-15133.73 17197.62,-14741.57 16490.83,-14275.95 15831.18,-13841.39 15634.7,-13776.3 14905.83,-13471.77 14625.26,-13354.55 14527.95,-13392.93 14256.83,-13255.25 13461.53,-12851.37 13354.01,-12600.79 12620.83,-12092.77 12104.92,-11735.29 11890.36,-11750.07 11450.58,-11302.23 10895.45,-10736.92 10832.83,-10422.3 10832.83,-9630 10832.83,-9630 10832.83,-9630 10832.83,-6923 10832.83,-6345.93 9159.15,-5936.01 8115.71,-5736.53" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="8162.09,-5488.83 7958.58,-5707.2 8069.63,-5984.28 8162.09,-5488.83" />
+<text xml:space="preserve" text-anchor="middle" x="11855.21" y="-10883.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.37</text>
+</g>
+
+<g id="node15" class="node node-has-tip" data-nodeid="hematology_mcv" data-label-en="mcv" data-label-jp="平均赤血球容積" data-tooltip="Hematology : Mean Corpuscular Volume (Average size of red blood cells)" data-parents="gender:-0.096238,h_hbp_morning_sbp_mean:-0.155374,hematology_mch:0.855106,hematology_basophil_count:0.121780">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="16259.83" cy="-2893" rx="1219.33" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="16259.83" y="-2730.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">平均赤血球容積</text>
+</g>
+
+<g id="edge27" class="edge">
+<title>gender-&gt;hematology_mcv</title>
+<path fill="none" stroke="#b71c1c" stroke-width="5" d="M23347.55,-16323.67C23121.09,-16063.72 22822.83,-15638.66 22822.83,-15203 22822.83,-15203 22822.83,-15203 22822.83,-13075 22822.83,-8901.11 24152.84,-6282.77 20708.83,-3924.77 20179.18,-3562.14 18539.67,-3245.87 17406.17,-3062.38" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="5" points="17417.56,-2993.32 17248.52,-3037.2 17395.48,-3131.56 17417.56,-2993.32" />
+<text xml:space="preserve" text-anchor="middle" x="23405.93" y="-9504.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.10</text>
+</g>
+
+<g id="node16" class="node node-has-tip" data-nodeid="hematology_mch" data-label-en="mch" data-label-jp="平均赤血球Hb量" data-tooltip="Hematology : Mean Corpuscular Hemoglobin (Average Hb amount per RBC)" data-parents="gender:0.294176,ogtt_hba1c_jds:-0.279268,hematology_rbc_count:-0.415687,liverfn_ast_got:0.209156">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="13926.83" cy="-4219" rx="1355.63" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="13926.83" y="-4094.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">平均赤血球Hb量</text>
+</g>
+
+<g id="edge31" class="edge">
+<title>gender-&gt;hematology_mch</title>
+<path fill="none" stroke="#1b5e20" stroke-width="14.71" d="M23105.53,-16494.57C21919,-16285.68 18971.29,-15747.84 18594.83,-15496.23 18233.37,-15254.63 18215.08,-15089.05 18037.83,-14692.05 17703.44,-13943.03 18216.64,-13448.69 17609.83,-12896.75 17099.88,-12432.9 16526.15,-13201.44 16073.83,-12681.23 15902.23,-12483.86 16023.16,-12349.35 16073.83,-12092.77 16093.99,-11990.7 16132.28,-11975.71 16162.83,-11876.25 16366.92,-11211.89 16717.18,-9390.27 16424.83,-8759.75 16077.99,-8011.68 15008.83,-8385.57 15008.83,-7561 15008.83,-7561 15008.83,-7561 15008.83,-5597 15008.83,-5204.28 14733.37,-4857.3 14460.43,-4609.89" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="14.71" points="14594.56,-4453.64 14339.12,-4506.1 14326.82,-4766.58 14594.56,-4453.64" />
+<text xml:space="preserve" text-anchor="middle" x="16903.49" y="-10193.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.29</text>
+</g>
+
+<g id="node18" class="node node-has-tip" data-nodeid="hematology_wbc_count" data-label-en="WBC" data-label-jp="白血球数" data-tooltip="Hematology : White Blood Cell Count" data-parents="gender:0.265663,hematology_monocyte_count:-0.225229,hematology_lymphocyte_count:-0.232000">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="24450.83" cy="-11008" rx="722.95" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="24450.83" y="-10845.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">白血球数</text>
+</g>
+
+<g id="edge39" class="edge">
+<title>gender-&gt;hematology_wbc_count</title>
+<path fill="none" stroke="#1b5e20" stroke-width="13.28" d="M23586.22,-16286.51C23577.03,-15951.61 23573.97,-15388.14 23631.83,-14907.77 23709.39,-14263.85 23566.33,-14032.9 23891.58,-13471.77 24165.38,-12999.42 24535.98,-13140.08 24831.83,-12681.23 25033.2,-12368.92 25007.14,-12244.38 25057.83,-11876.25 25079.57,-11718.41 25125.21,-11662.14 25057.83,-11517.75 25026.13,-11449.8 24980.39,-11387.72 24928.03,-11332.09" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="13.28" points="25053.1,-11194.46 24809.65,-11224.68 24803.19,-11469.92 25053.1,-11194.46" />
+<text xml:space="preserve" text-anchor="middle" x="24296.21" y="-13641.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.27</text>
+</g>
+
+<g id="node21" class="node node-has-tip" data-nodeid="hematology_monocyte_count" data-label-en="mono" data-label-jp="単球" data-tooltip="Hematology : Monocytes (Large phagocytic white cells)" data-parents="gender:0.314870">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="24398.83" cy="-15202" rx="677.34" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="24398.83" y="-15077.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">mono</text>
+</g>
+
+<g id="edge43" class="edge">
+<title>gender-&gt;hematology_monocyte_count</title>
+<path fill="none" stroke="#1b5e20" stroke-width="15.74" d="M23596.94,-16286.28C23608.51,-16109.12 23645.48,-15885.14 23748.58,-15712.75 23782.9,-15655.38 23826.27,-15602 23874.27,-15553.06" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="15.74" points="24020.56,-15717.92 23993.81,-15446.87 23727.81,-15388.34 24020.56,-15717.92" />
+<text xml:space="preserve" text-anchor="middle" x="24153.21" y="-15767.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.31</text>
+</g>
+
+<g id="node28" class="node node-has-tip" data-nodeid="liverfn_gamma_gtp" data-label-en="gGTP" data-label-jp="γGTP" data-tooltip="Liver Function : Gamma-Glutamyl Transferase (Linked to alcohol/bile)" data-parents="gender:0.189462,age_at_gtt:-0.288154">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="19349.83" cy="-15202" rx="665.14" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="19349.83" y="-15077.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">gGTP</text>
+</g>
+
+<g id="edge54" class="edge">
+<title>gender-&gt;liverfn_gamma_gtp</title>
+<path fill="none" stroke="#1b5e20" stroke-width="9.47" d="M24067.95,-16460.79C24267.93,-16384.28 24481.66,-16262.23 24598.83,-16071.25 24682.15,-15935.44 24705.92,-15830.74 24598.83,-15712.75 24452.3,-15551.29 21616.7,-15347.83 20175.67,-15254.3" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="9.47" points="20184.29,-15121.96 20016.1,-15244.03 20167.24,-15386.66 20184.29,-15121.96" />
+<text xml:space="preserve" text-anchor="middle" x="25075.11" y="-15767.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.19</text>
+</g>
+
+<g id="node29" class="node node-has-tip" data-nodeid="liverfn_total_protein" data-label-en="TP" data-label-jp="総蛋白" data-tooltip="Liver Function : Total Protein (Sum of albumin and globulin)" data-parents="gender:-0.217088,age_at_gtt:0.170174,liverfn_albumin:0.356820,lipidprofile_LDL_HDL_ratio:0.128315,renalfn_calcium:0.268629">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="11854.83" cy="-1620" rx="557.48" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="11854.83" y="-1457.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">総蛋白</text>
+</g>
+
+<g id="edge56" class="edge">
+<title>gender-&gt;liverfn_total_protein</title>
+<path fill="none" stroke="#b71c1c" stroke-width="10.85" d="M24097.88,-16510.64C24603.02,-16430.03 25335.18,-16280.75 25524.83,-16071.25 26212.58,-15311.53 25979.23,-12505.05 26253.83,-11517.75 26584.92,-10327.37 27294.83,-10175.56 27294.83,-8940 27294.83,-8940 27294.83,-8940 27294.83,-6286 27294.83,-1341.7 21915.1,-2584.42 16996.83,-2077.75 15418.45,-1915.15 13563.86,-1758.99 12570.04,-1678.14" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="10.85" points="12582.38,-1526.68 12410.62,-1665.22 12557.82,-1829.61 12582.38,-1526.68" />
+<text xml:space="preserve" text-anchor="middle" x="27659.33" y="-8814.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.22</text>
+</g>
+
+<g id="node33" class="node node-has-tip" data-nodeid="renalfn_creatinine" data-label-en="Cre" data-label-jp="クレアチニン" data-tooltip="Renal Function : Creatinine (Key marker for kidney filtration)" data-parents="gender:0.357208,renalfn_uric_acid:0.296875">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="21553.83" cy="-6924" rx="1053.87" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="21553.83" y="-6761.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">クレアチニン</text>
+</g>
+
+<g id="edge66" class="edge">
+<title>gender-&gt;renalfn_creatinine</title>
+<path fill="none" stroke="#1b5e20" stroke-width="17.86" d="M24108.11,-16542.43C24737.5,-16484.62 25754.17,-16349.96 25996.83,-16071.25 26429.86,-15573.9 26369.3,-10766.98 26168.83,-10138.75 25634.08,-8462.92 23566.12,-7554.11 22387.95,-7162.76" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="17.86" points="22464.96,-6924.87 22235.76,-7113.52 22311.02,-7400.68 22464.96,-6924.87" />
+<text xml:space="preserve" text-anchor="middle" x="26714.42" y="-11572.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.36</text>
+</g>
+
+<g id="node34" class="node node-has-tip" data-nodeid="renalfn_uric_acid" data-label-en="UA" data-label-jp="尿酸" data-tooltip="Renal Function : Uric Acid (Associated with gout and renal health)" data-parents="gender:0.455598,h_hbp_morning_sbp_std:0.137494,phy_waist_circumference:0.264654,hematology_wbc_count:0.183582,liverfn_gamma_gtp:0.165320">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="21156.83" cy="-8250" rx="387.78" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="21156.83" y="-8125.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">UA</text>
+</g>
+
+<g id="edge68" class="edge">
+<title>gender-&gt;renalfn_uric_acid</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M24109.8,-16549.69C24829.06,-16497.05 26089,-16364.88 26428.83,-16071.25 26841.51,-15714.69 26644.37,-15424.49 26818.83,-14907.77 27115.71,-14028.51 27648.15,-13785.45 27380.83,-12896.75 27224.19,-12376 26987.53,-12341.39 26705.83,-11876.25 26037.35,-10772.45 26270.15,-10187.78 25301.83,-9334.77 24782.55,-8877.33 24519.47,-8952.54 23854.83,-8759.75 23125.37,-8548.16 22258.71,-8402.87 21708.26,-8323.32" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="21743.64,-8073.81 21550.08,-8301.05 21673.39,-8572.89 21743.64,-8073.81" />
+<text xml:space="preserve" text-anchor="middle" x="27704.27" y="-12262.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.46</text>
+</g>
+
+<g id="node35" class="node node-has-tip" data-nodeid="renalfn_sodium" data-label-en="Na" data-label-jp="ナトリウム" data-tooltip="Renal Function : Sodium" data-parents="gender:-0.257232,ogtt_hba1c_jds:-0.180736,liverfn_gamma_gtp:-0.264555">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="21927.83" cy="-9629" rx="888.41" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="21927.83" y="-9466.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">ナトリウム</text>
+</g>
+
+<g id="edge73" class="edge">
+<title>gender-&gt;renalfn_sodium</title>
+<path fill="none" stroke="#b71c1c" stroke-width="12.86" d="M24106.78,-16536.72C24979,-16457.36 26683.15,-16277.62 26859.83,-16071.25 27196.13,-15678.44 26953.33,-15416.35 26859.83,-14907.77 26499.22,-12946.24 26708.56,-12088.69 25263.83,-10713.77 25074.52,-10533.61 23639.1,-10107.76 22713.85,-9846.72" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="12.86" points="22762.68,-9673.4 22559.96,-9803.5 22665.31,-10020.12 22762.68,-9673.4" />
+<text xml:space="preserve" text-anchor="middle" x="26971.34" y="-12951.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.26</text>
+</g>
+
+<g id="node38" class="node node-has-tip" data-nodeid="renalfn_calcium" data-label-en="Ca" data-label-jp="カルシウム" data-tooltip="Renal Function : Calcium" data-parents="gender:-0.194940,med_antihypertensive_use:0.198511,h_hbp_morning_sbp_mean:-0.167320,liverfn_albumin:0.622557,renalfn_creatinine:0.234266">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="11854.83" cy="-2893" rx="888.41" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="11854.83" y="-2730.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">カルシウム</text>
+</g>
+
+<g id="edge82" class="edge">
+<title>gender-&gt;renalfn_calcium</title>
+<path fill="none" stroke="#b71c1c" stroke-width="9.75" d="M24110.27,-16552.22C25414.04,-16467.62 28754.83,-16157.7 28754.83,-15203 28754.83,-15203 28754.83,-15203 28754.83,-13075 28754.83,-12104.01 28656.5,-9532.71 28068.83,-8759.75 27036.23,-7401.56 26076.37,-7979.04 24576.83,-7165.19 23649.78,-6662.05 23437.01,-6498.45 22573.83,-5892.23 21882.25,-5406.51 21790.24,-5170.6 21069.83,-4728.75 20617.81,-4451.51 19383.77,-3951.99 18912.83,-3708.25 18624.66,-3559.1 18587.86,-3442.23 18276.83,-3349.75 17566.89,-3138.66 15689.63,-3186.79 14950.83,-3134.19 14257.09,-3084.8 13476.31,-3024.2 12872.4,-2976.22" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="9.75" points="12883.3,-2840.2 12712.97,-2963.52 12861.63,-3112.25 12883.3,-2840.2" />
+<text xml:space="preserve" text-anchor="middle" x="28853.23" y="-9504.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.19</text>
+</g>
+
+<g id="node2" class="node node-has-tip" data-nodeid="age_at_gtt" data-label-en="AGE_GTT" data-label-jp="年齢_GTT" data-tooltip="Demographic: Age at time of GTT Examination" data-parents="">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="3624.83" cy="-16581" rx="1130.24" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="3624.83" y="-16456.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">AGE_GTT</text>
+</g>
+
+<g id="node3" class="node node-has-tip" data-nodeid="med_antihypertensive_use" data-label-en="DRG_HT" data-label-jp="高血圧治療薬" data-tooltip="Medications : Taking Antihypertensive Meds (あり→１; なし→０ )" data-parents="age_at_gtt:0.381698">
+<path fill="#fff7ed" stroke="#ea580c" d="M1524.78,-14692.05C1524.78,-14692.05 146.88,-14692.05 146.88,-14692.05 140.88,-14692.05 134.88,-14686.05 134.88,-14680.05 134.88,-14680.05 134.88,-14287.95 134.88,-14287.95 134.88,-14281.95 140.88,-14275.95 146.88,-14275.95 146.88,-14275.95 1524.78,-14275.95 1524.78,-14275.95 1530.78,-14275.95 1536.78,-14281.95 1536.78,-14287.95 1536.78,-14287.95 1536.78,-14680.05 1536.78,-14680.05 1536.78,-14686.05 1530.78,-14692.05 1524.78,-14692.05" />
+<text xml:space="preserve" text-anchor="middle" x="835.83" y="-14359.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#431407">DRG_HT</text>
+</g>
+
+<g id="edge1" class="edge">
+<title>age_at_gtt-&gt;med_antihypertensive_use</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M2589.19,-16462.81C2050.76,-16381.56 1465.32,-16254.58 1271.58,-16071.25 942.28,-15759.63 853.82,-15224.52 834.14,-14862.92" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="1086.03,-14855.64 829.51,-14702.99 582.25,-14870.21 1086.03,-14855.64" />
+<text xml:space="preserve" text-anchor="middle" x="1676.21" y="-15767.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.38</text>
+</g>
+
+<g id="node5" class="node node-has-tip" data-nodeid="h_hbp_morning_dbp_mean" data-label-en="hmd_a" data-label-jp="平均(朝DBP)自宅" data-tooltip="HBP: Morning DBP Mean" data-parents="age_at_gtt:-0.278461,h_hbp_morning_sbp_mean:0.613961,h_hbp_morning_hr_mean:0.127692,h_hbp_morning_dbp_std:0.165954">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="5925.83" cy="-12387" rx="1516.85" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="5925.83" y="-12262.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">平均(朝DBP)自宅</text>
+</g>
+
+<g id="edge6" class="edge">
+<title>age_at_gtt-&gt;h_hbp_morning_dbp_mean</title>
+<path fill="none" stroke="#b71c1c" stroke-width="13.92" d="M2884.13,-16358.55C2757.32,-16287.18 2641.82,-16193.59 2564.83,-16071.25 2038.45,-15234.74 1541.46,-15577.22 3667.83,-13471.77 4021.25,-13121.83 4509.61,-12868.25 4941.78,-12694.77" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="13.92" points="5011.72,-12876.71 5090.85,-12637.27 4871.42,-12512.99 5011.72,-12876.71" />
+<text xml:space="preserve" text-anchor="middle" x="3227.76" y="-14359.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.28</text>
+</g>
+
+<g id="node7" class="node node-has-tip" data-nodeid="h_hbp_morning_sbp_std" data-label-en="hms_sd" data-label-jp="標準偏差(朝SBP)自宅" data-tooltip="HBP: Morning SBP StD" data-parents="age_at_gtt:0.223718">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="5711.83" cy="-15202" rx="1835.58" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="5711.83" y="-15077.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">標準偏差(朝SBP)自宅</text>
+</g>
+
+<g id="edge11" class="edge">
+<title>age_at_gtt-&gt;h_hbp_morning_sbp_std</title>
+<path fill="none" stroke="#1b5e20" stroke-width="11.19" d="M2960.11,-16342.67C2848.2,-16272.66 2746.73,-16183.64 2679.58,-16071.25 2597.87,-15934.47 2576.68,-15834.4 2679.58,-15712.75 2843.54,-15518.93 3304.24,-15398.76 3818.55,-15324.28" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="11.19" points="3839.11,-15479.53 3976.84,-15303.02 3797.42,-15169.11 3839.11,-15479.53" />
+<text xml:space="preserve" text-anchor="middle" x="3084.21" y="-15767.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.22</text>
+</g>
+
+<g id="edge13" class="edge">
+<title>age_at_gtt-&gt;h_hbp_morning_dbp_std</title>
+<path fill="none" stroke="#b71c1c" stroke-width="10.4" d="M4633.55,-16447.98C5698.89,-16285.41 7274.18,-15971.12 7637.83,-15496.23 8072.53,-14928.55 7244.36,-14416.8 6518.14,-14099.89" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="10.4" points="6574.91,-13965.77 6370.85,-14037.68 6461.57,-14234.1 6574.91,-13965.77" />
+<text xml:space="preserve" text-anchor="middle" x="8122.54" y="-15077.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.21</text>
+</g>
+
+<g id="edge24" class="edge">
+<title>age_at_gtt-&gt;hematology_rbc_count</title>
+<path fill="none" stroke="#b71c1c" stroke-width="14.05" d="M3663.16,-16286.64C3671.22,-16105.38 3651.45,-15876.87 3533.83,-15712.75 3399.86,-15525.81 3243.53,-15639.77 3063.83,-15496.23 2711.86,-15215.06 2597.76,-15116.5 2446.83,-14692.05 1853.55,-13023.57 2090.17,-12388.07 2666.83,-10713.77 2983.15,-9795.36 3049.47,-9526.49 3645.83,-8759.75 4599.61,-7533.51 6085.88,-6427.19 6834.93,-5909.11" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="14.05" points="6945.99,-6071.5 6966.8,-5818.77 6723.61,-5746.89 6945.99,-6071.5" />
+<text xml:space="preserve" text-anchor="middle" x="3031.33" y="-10883.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.28</text>
+</g>
+
+<g id="edge55" class="edge">
+<title>age_at_gtt-&gt;liverfn_gamma_gtp</title>
+<path fill="none" stroke="#b71c1c" stroke-width="14.41" d="M4695.24,-16486.27C7653.33,-16227.23 15894.37,-15505.59 18528.86,-15274.89" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="14.41" points="18546.4,-15475.83 18688.19,-15260.94 18511.2,-15073.96 18546.4,-15475.83" />
+<text xml:space="preserve" text-anchor="middle" x="13722.73" y="-15767.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.29</text>
+</g>
+
+<g id="edge57" class="edge">
+<title>age_at_gtt-&gt;liverfn_total_protein</title>
+<path fill="none" stroke="#1b5e20" stroke-width="8.51" d="M4583.17,-16424.64C4771.99,-16348.91 4947.71,-16236.85 5064.83,-16071.25 5156.84,-15941.17 5167.67,-15834.46 5064.83,-15712.75 4692.74,-15272.37 4229.91,-15863.9 3785.83,-15496.23 3261.46,-15062.08 3395.54,-14725.87 3252.83,-14060.23 3069.51,-13205.15 3150.68,-12957.69 3279.83,-12092.77 3332.74,-11738.49 3379.27,-11655.79 3436.83,-11302.23 3810.84,-9005.15 3578.73,-8376.22 4098.83,-6107.75 4183.07,-5740.35 4213.16,-5647.06 4368.83,-5303.77 4702.46,-4568.09 4820.56,-4265.83 5552.83,-3924.77 6322.48,-3566.31 6747.32,-4183.56 7450.83,-3708.25 7600.95,-3606.83 7547.26,-3502.4 7644.83,-3349.75 8024.86,-2755.23 7987.56,-2437.04 8594.83,-2077.75 9011.94,-1830.97 10307.24,-1710.7 11134.05,-1657.63" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="8.51" points="11141.13,-1776.54 11293.55,-1647.87 11126.58,-1538.74 11141.13,-1776.54" />
+<text xml:space="preserve" text-anchor="middle" x="4112.71" y="-8814.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.17</text>
+</g>
+
+<g id="edge83" class="edge">
+<title>med_antihypertensive_use-&gt;renalfn_calcium</title>
+<path fill="none" stroke="#1b5e20" stroke-width="9.93" d="M871.95,-14275.6C1010.15,-13511.56 1547.58,-10793.01 2529.58,-8759.75 3071.25,-7638.22 3474.11,-7518.88 4139.83,-6466.25 4614.31,-5716.02 4399.74,-5240.82 5124.83,-4728.75 5574.96,-4410.86 5831.96,-4712.21 6345.83,-4513.23 6801.96,-4336.61 6847.01,-4160.06 7275.83,-3924.77 7539.12,-3780.31 8208.93,-3428.15 8498.83,-3349.75 9542.49,-3067.51 9856.34,-3317.48 10921.83,-3134.19 10972.54,-3125.47 11024.54,-3115.38 11076.77,-3104.37" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="9.93" points="11107.24,-3239.94 11232.6,-3069.08 11045.86,-2968.89 11107.24,-3239.94" />
+<text xml:space="preserve" text-anchor="middle" x="2934.21" y="-8814.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.20</text>
+</g>
+
+<g id="edge7" class="edge">
+<title>h_hbp_morning_sbp_mean-&gt;h_hbp_morning_dbp_mean</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M8456.27,-13639.38C8013.56,-13564.63 7528.94,-13445.41 7111.58,-13255.25 6877.7,-13148.69 6864.29,-13049.83 6657.83,-12896.75 6600.84,-12854.49 6540.79,-12811.05 6480.6,-12768.21" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="6625.86,-12562.3 6349.99,-12676.31 6335.82,-12974.48 6625.86,-12562.3" />
+<text xml:space="preserve" text-anchor="middle" x="7516.21" y="-12951.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.61</text>
+</g>
+
+<g id="edge28" class="edge">
+<title>h_hbp_morning_sbp_mean-&gt;hematology_mcv</title>
+<path fill="none" stroke="#b71c1c" stroke-width="7.77" d="M8720.08,-13563.8C8516.35,-13490.67 8316.18,-13391.02 8151.83,-13255.25 8012.81,-13140.4 8046.5,-13055.96 7961.83,-12896.75 7771.67,-12539.16 7777.09,-12415.84 7532.83,-12092.77 6580.88,-10833.65 4973.83,-11208.48 4973.83,-9630 4973.83,-9630 4973.83,-9630 4973.83,-5597 4973.83,-4709.19 5916.85,-4964.31 6772.83,-4728.75 7830.59,-4437.67 8154.38,-4719.83 9231.83,-4513.23 10999.09,-4174.36 11352.81,-3738.19 13109.83,-3349.75 13735.29,-3211.47 14440.21,-3104.98 15024.38,-3029.83" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="7.77" points="15037.72,-3137.77 15182.85,-3009.84 15010.5,-2921.96 15037.72,-3137.77" />
+<text xml:space="preserve" text-anchor="middle" x="5338.33" y="-8125.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.16</text>
+</g>
+
+<g id="edge84" class="edge">
+<title>h_hbp_morning_sbp_mean-&gt;renalfn_calcium</title>
+<path fill="none" stroke="#b71c1c" stroke-width="8.37" d="M9636.9,-13473.74C9528.13,-13301.63 9382.81,-13081.87 9239.83,-12896.75 9161.24,-12794.99 9092.75,-12801.33 9046.83,-12681.23 8953.44,-12436.94 9022.76,-12353.2 9046.83,-12092.77 9178.06,-10673.43 9634.83,-10365.39 9634.83,-8940 9634.83,-8940 9634.83,-8940 9634.83,-4907 9634.83,-4057.37 10538.23,-3472.56 11192.44,-3160.45" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="8.37" points="11241.2,-3266.95 11337.69,-3093.72 11143.41,-3054.09 11241.2,-3266.95" />
+<text xml:space="preserve" text-anchor="middle" x="9999.33" y="-8125.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.17</text>
+</g>
+
+<g id="node6" class="node node-has-tip" data-nodeid="h_hbp_morning_hr_mean" data-label-en="hmhr_a" data-label-jp="平均(朝HR)自宅" data-tooltip="HBP: Morning HR Mean" data-parents="liverfn_gamma_gtp:0.235408">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="13449.83" cy="-13766" rx="1365.71" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="13449.83" y="-13641.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">平均(朝HR)自宅</text>
+</g>
+
+<g id="edge8" class="edge">
+<title>h_hbp_morning_hr_mean-&gt;h_hbp_morning_dbp_mean</title>
+<path fill="none" stroke="#1b5e20" stroke-width="6.38" d="M12347.59,-13591.91C12044.23,-13548.27 11714.78,-13504.56 11409.83,-13471.77 10739.92,-13399.74 9008.98,-13510.89 8385.58,-13255.25 8158.59,-13162.17 8183.94,-13009.09 7965.83,-12896.75 7741.58,-12781.25 7489.75,-12691.03 7241.56,-12620.86" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="6.38" points="7264.88,-12534.57 7087.24,-12579.68 7218.78,-12707.3 7264.88,-12534.57" />
+<text xml:space="preserve" text-anchor="middle" x="8790.21" y="-12951.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.13</text>
+</g>
+
+<g id="node9" class="node node-has-tip" data-nodeid="h_hbp_morning_hr_std" data-label-en="hmhr_sd" data-label-jp="標準偏差(朝HR)自宅" data-tooltip="HBP: Morning HR StD" data-parents="h_hbp_morning_hr_mean:0.384101,h_hbp_morning_dbp_std:0.297226">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="10833.83" cy="-12387" rx="1696.63" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="10833.83" y="-12262.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">標準偏差(朝HR)自宅</text>
+</g>
+
+<g id="edge15" class="edge">
+<title>h_hbp_morning_hr_mean-&gt;h_hbp_morning_hr_std</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M12933.39,-13493.15C12527.22,-13279.36 11957.85,-12979.66 11514.49,-12746.28" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="11632.17,-12523.44 11373.2,-12671.91 11397.41,-12969.43 11632.17,-12523.44" />
+<text xml:space="preserve" text-anchor="middle" x="12857.7" y="-12951.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.38</text>
+</g>
+
+<g id="edge3" class="edge">
+<title>h_hbp_morning_sbp_std-&gt;h_hbp_morning_sbp_mean</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M5017.95,-14929.15C4927.67,-14864.82 4847.34,-14786.61 4791.58,-14692.05 4697.65,-14532.75 4666.03,-14411.73 4791.58,-14275.95 4999.84,-14050.73 7238.73,-14091.86 7543.83,-14060.23 7827.34,-14030.83 8130.18,-13994.9 8419.28,-13958.4" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="8451.2,-14208.37 8577.98,-13938.13 8387.33,-13708.44 8451.2,-14208.37" />
+<text xml:space="preserve" text-anchor="middle" x="5196.21" y="-14359.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.41</text>
+</g>
+
+<g id="edge14" class="edge">
+<title>h_hbp_morning_sbp_std-&gt;h_hbp_morning_dbp_std</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M5690.13,-14907.35C5675.74,-14712.65 5656.55,-14453.07 5640.11,-14230.75" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="5891.43,-14212.19 5628.32,-14071.2 5388.8,-14249.34 5891.43,-14212.19" />
+<text xml:space="preserve" text-anchor="middle" x="6076.07" y="-14359.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.56</text>
+</g>
+
+<g id="node13" class="node node-has-tip" data-nodeid="phy_waist_circumference" data-label-en="Waist" data-label-jp="腹囲" data-tooltip="Anthropometric : Waist Circumference" data-parents="h_hbp_morning_sbp_std:-0.110127,ogtt_hba1c_jds:0.186272">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="8529.83" cy="-9629" rx="656.12" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="8529.83" y="-9504.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">Waist</text>
+</g>
+
+<g id="edge21" class="edge">
+<title>h_hbp_morning_sbp_std-&gt;phy_waist_circumference</title>
+<path fill="none" stroke="#b71c1c" stroke-width="5.51" d="M5798.78,-14907.78C5839.36,-14704.96 5850,-14442.59 5697.83,-14275.95 5391.93,-13940.95 3977.82,-14391.45 3667.83,-14060.23 3070.09,-13421.55 3153.46,-12837.05 3613.08,-12092.77 4095.21,-11312.05 6625.52,-10315.2 7856.26,-9867" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="5.51" points="7882.32,-9939.55 8006.58,-9812.65 7829.9,-9794.56 7882.32,-9939.55" />
+<text xml:space="preserve" text-anchor="middle" x="3965.96" y="-12262.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.11</text>
+</g>
+
+<g id="edge69" class="edge">
+<title>h_hbp_morning_sbp_std-&gt;renalfn_uric_acid</title>
+<path fill="none" stroke="#1b5e20" stroke-width="6.87" d="M7004.13,-14992.7C7201.16,-14962.93 7402.27,-14933.66 7592.83,-14907.77 7998.11,-14852.72 14565.38,-14286.88 14905.83,-14060.23 15399.43,-13731.61 15055.13,-13209.65 15558.83,-12896.75 15947.37,-12655.39 19346.16,-13004.42 19669.83,-12681.23 19761.45,-12589.75 19706.66,-11644.59 19732.58,-11517.75 19939.36,-10506.08 20155.72,-10297.98 20527.83,-9334.77 20627.32,-9077.24 20624.82,-8998.86 20762.83,-8759.75 20787.79,-8716.52 20816.03,-8672.88 20845.66,-8630.29" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="6.87" points="20922.78,-8687.87 20941,-8502.05 20768.3,-8573.03 20922.78,-8687.87" />
+<text xml:space="preserve" text-anchor="middle" x="20137.21" y="-11572.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.14</text>
+</g>
+
+<g id="edge9" class="edge">
+<title>h_hbp_morning_dbp_std-&gt;h_hbp_morning_dbp_mean</title>
+<path fill="none" stroke="#1b5e20" stroke-width="8.3" d="M5673.99,-13471.71C5716.41,-13289.16 5771.86,-13050.57 5819.93,-12843.74" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="8.3" points="5933.05,-12870.16 5856.11,-12688.02 5706.74,-12817.57 5933.05,-12870.16" />
+<text xml:space="preserve" text-anchor="middle" x="6208.53" y="-12951.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.17</text>
+</g>
+
+<g id="edge16" class="edge">
+<title>h_hbp_morning_dbp_std-&gt;h_hbp_morning_hr_std</title>
+<path fill="none" stroke="#1b5e20" stroke-width="14.86" d="M7149.4,-13603.98C7956.77,-13508.72 8855.34,-13382.16 9239.83,-13255.25 9599.49,-13136.53 9972.88,-12938.06 10267.79,-12760.92" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="14.86" points="10376.65,-12938.23 10403.98,-12677.19 10158.71,-12583.75 10376.65,-12938.23" />
+<text xml:space="preserve" text-anchor="middle" x="10412.24" y="-12951.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.30</text>
+</g>
+
+<g id="node10" class="node node-has-tip" data-nodeid="phy_bmi" data-label-en="BMI" data-label-jp="BMI" data-tooltip="Anthropometric: Body Mass Index" data-parents="phy_bmi_class:0.614335,phy_waist_circumference:0.391767">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="7043.83" cy="-8250" rx="475.81" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="7043.83" y="-8125.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">BMI</text>
+</g>
+
+<g id="node11" class="node node-has-tip" data-nodeid="phy_bmi_class" data-label-en="BMI_class" data-label-jp="BMI分類" data-tooltip="Anthropometric: BMI Classification&#10;(Underweight: &lt;18.5, Normal: 18.5-24.9,  Overweight: 25.0-29.9, Obese: &gt;=30.0)" data-parents="">
+<path fill="#fff7ed" stroke="#ea580c" d="M7093.28,-9837.05C7093.28,-9837.05 5466.38,-9837.05 5466.38,-9837.05 5460.38,-9837.05 5454.38,-9831.05 5454.38,-9825.05 5454.38,-9825.05 5454.38,-9432.95 5454.38,-9432.95 5454.38,-9426.95 5460.38,-9420.95 5466.38,-9420.95 5466.38,-9420.95 7093.28,-9420.95 7093.28,-9420.95 7099.28,-9420.95 7105.28,-9426.95 7105.28,-9432.95 7105.28,-9432.95 7105.28,-9825.05 7105.28,-9825.05 7105.28,-9831.05 7099.28,-9837.05 7093.28,-9837.05" />
+<text xml:space="preserve" text-anchor="middle" x="6279.83" y="-9504.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#431407">BMI_class</text>
+</g>
+
+<g id="edge17" class="edge">
+<title>phy_bmi_class-&gt;phy_bmi</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M6276.34,-9420.52C6282.01,-9235.52 6312.67,-8963.29 6430.58,-8759.75 6470.27,-8691.25 6522.86,-8627.95 6580.6,-8570.94" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="6745.81,-8761.24 6701,-8466.12 6414.86,-8381.12 6745.81,-8761.24" />
+<text xml:space="preserve" text-anchor="middle" x="6835.21" y="-8814.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.61</text>
+</g>
+
+<g id="node12" class="node node-has-tip" data-nodeid="ogtt_hba1c_jds" data-label-en="HbA1c" data-label-jp="HbA1c(JDS)" data-tooltip="Diabetes : Japanese Standard HbA1c (Local standard)_Harmonised" data-parents="liverfn_alt_gpt:0.221240,lipidprofile_LDL_HDL_ratio:0.183541">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="14134.83" cy="-11008" rx="1368.36" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="14134.83" y="-10883.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">HbA1c(JDS)</text>
+</g>
+
+<g id="edge22" class="edge">
+<title>ogtt_hba1c_jds-&gt;phy_waist_circumference</title>
+<path fill="none" stroke="#1b5e20" stroke-width="9.31" d="M13235.07,-10785.95C12133.46,-10515.32 10288.65,-10062.09 9266.96,-9811.09" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="9.31" points="9298.28,-9684.52 9111.79,-9772.97 9236.06,-9937.77 9298.28,-9684.52" />
+<text xml:space="preserve" text-anchor="middle" x="12403.82" y="-10193.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.19</text>
+</g>
+
+<g id="edge32" class="edge">
+<title>ogtt_hba1c_jds-&gt;hematology_mch</title>
+<path fill="none" stroke="#b71c1c" stroke-width="13.96" d="M14064.49,-10713.8C14004.13,-10436.34 13926.83,-10007.32 13926.83,-9630 13926.83,-9630 13926.83,-9630 13926.83,-5597 13926.83,-5292.16 13926.83,-4949.37 13926.83,-4682.06" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="13.96" points="14122.32,-4682.49 13926.83,-4522.49 13731.35,-4682.49 14122.32,-4682.49" />
+<text xml:space="preserve" text-anchor="middle" x="14291.33" y="-7435.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.28</text>
+</g>
+
+<g id="edge74" class="edge">
+<title>ogtt_hba1c_jds-&gt;renalfn_sodium</title>
+<path fill="none" stroke="#b71c1c" stroke-width="9.04" d="M15257.27,-10839.42C15881.36,-10743.96 16671.56,-10619.35 17373.83,-10497.25 18655.84,-10274.36 20134.95,-9987.09 21050.85,-9805.66" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="9.04" points="21075.34,-9929.79 21207.65,-9774.55 21026.08,-9681.6 21075.34,-9929.79" />
+<text xml:space="preserve" text-anchor="middle" x="19617.19" y="-10193.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.18</text>
+</g>
+
+<g id="edge18" class="edge">
+<title>phy_waist_circumference-&gt;phy_bmi</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M8053.79,-9426.2C7897.25,-9345.29 7729.67,-9241.67 7597.58,-9118.25 7464.97,-8994.35 7350.4,-8832.2 7260.44,-8681.68" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="7480.13,-8558.22 7182.05,-8542.22 7040.77,-8805.17 7480.13,-8558.22" />
+<text xml:space="preserve" text-anchor="middle" x="8002.21" y="-8814.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.39</text>
+</g>
+
+<g id="edge25" class="edge">
+<title>phy_waist_circumference-&gt;hematology_rbc_count</title>
+<path fill="none" stroke="#1b5e20" stroke-width="10.04" d="M8520.68,-9334.69C8510.79,-9165.04 8490.29,-8948.46 8447.83,-8759.75 8216.01,-7729.25 7738.47,-6576.63 7478.32,-5989.21" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="10.04" points="7606.77,-5932.08 7413.07,-5843.52 7350.17,-6047.01 7606.77,-5932.08" />
+<text xml:space="preserve" text-anchor="middle" x="8562.89" y="-7435.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.20</text>
+</g>
+
+<g id="edge70" class="edge">
+<title>phy_waist_circumference-&gt;renalfn_uric_acid</title>
+<path fill="none" stroke="#1b5e20" stroke-width="13.23" d="M9179.53,-9587.39C10069.16,-9524.54 11713.6,-9382.45 13094.83,-9118.25 13688.45,-9004.7 13811.02,-8862.6 14406.58,-8759.75 16681.65,-8366.87 19440.05,-8277.38 20600.27,-8257" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="13.23" points="20603.05,-8442.24 20760.1,-8254.48 20597.2,-8071.77 20603.05,-8442.24" />
+<text xml:space="preserve" text-anchor="middle" x="14811.21" y="-8814.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.26</text>
+</g>
+
+<g id="edge33" class="edge">
+<title>hematology_rbc_count-&gt;hematology_mch</title>
+<path fill="none" stroke="#b71c1c" stroke-width="18" d="M7060.94,-5369.95C6889.71,-5180.23 6717.07,-4912.05 6888.83,-4728.75 7141.15,-4459.49 9834.78,-4539.68 10202.83,-4513.23 10957.89,-4458.95 11798.62,-4393.21 12489.91,-4337.74" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="18" points="12510.11,-4588.93 12649.39,-4324.91 12469.7,-4086.55 12510.11,-4588.93" />
+<text xml:space="preserve" text-anchor="middle" x="7253.33" y="-4783.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.42</text>
+</g>
+
+<g id="node23" class="node node-has-tip" data-nodeid="hematology_hemoglobin" data-label-en="Hb" data-label-jp="血色素量" data-tooltip="Hematology : Hemoglobin (Oxygen-carrying protein in blood)" data-parents="hematology_rbc_count:0.905163,hematology_mch:0.627667">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="5262.83" cy="-2893" rx="722.95" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="5262.83" y="-2730.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">血色素量</text>
+</g>
+
+<g id="edge45" class="edge">
+<title>hematology_rbc_count-&gt;hematology_hemoglobin</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M7016.1,-5375.98C6620.04,-5067.05 5947.18,-4540.56 5926.58,-4513.23 5649.2,-4145.19 5467.5,-3644.8 5365.47,-3298.12" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="5608.24,-3230.53 5322.54,-3144.05 5122.74,-3365.83 5608.24,-3230.53" />
+<text xml:space="preserve" text-anchor="middle" x="6331.21" y="-4094.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.91</text>
+</g>
+
+<g id="node24" class="node node-has-tip" data-nodeid="hematology_hematocrit" data-label-en="Hct" data-label-jp="血球容積" data-tooltip="Hematology : Hematocrit (Volume percentage of RBCs in blood)" data-parents="hematology_rbc_count:0.232862,hematology_mcv:0.600374,hematology_hemoglobin:0.863729">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="8484.83" cy="-1620" rx="722.95" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="8484.83" y="-1457.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">血球容積</text>
+</g>
+
+<g id="edge47" class="edge">
+<title>hematology_rbc_count-&gt;hematology_hematocrit</title>
+<path fill="none" stroke="#1b5e20" stroke-width="11.64" d="M7225.21,-5357.81C7050.02,-4745.64 6679.88,-3098.67 7409.83,-2077.75 7465.04,-2000.53 7623.64,-1918.71 7802.63,-1845.97" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="11.64" points="7860.61,-1998.32 7951.88,-1788.94 7744.24,-1693.79 7860.61,-1998.32" />
+<text xml:space="preserve" text-anchor="middle" x="7392.02" y="-3404.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.23</text>
+</g>
+
+<g id="node30" class="node node-has-tip" data-nodeid="liverfn_albumin" data-label-en="ALB" data-label-jp="アルブミン" data-tooltip="Liver Function : Albumin (Main protein produced by the liver)" data-parents="hematology_rbc_count:0.419693">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="8253.83" cy="-4219" rx="888.41" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="8253.83" y="-4056.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">アルブミン</text>
+</g>
+
+<g id="edge61" class="edge">
+<title>hematology_rbc_count-&gt;liverfn_albumin</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M7462.21,-5362.63C7607.6,-5152.76 7823.4,-4841.28 7992.98,-4596.51" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="8199.95,-4740.27 8083.93,-4465.24 7785.67,-4453.25 8199.95,-4740.27" />
+<text xml:space="preserve" text-anchor="middle" x="8294.96" y="-4783.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.42</text>
+</g>
+
+<g id="node17" class="node node-has-tip" data-nodeid="hematology_mchc" data-label-en="mchc" data-label-jp="平均赤血球Hb濃度" data-tooltip="Hematology : Mean Corpuscular Hemoglobin Concentration" data-parents="hematology_mcv:-0.933413,hematology_mch:1.175563,hematology_hemoglobin:0.823142,hematology_hematocrit:-0.712446">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="12093.83" cy="-294" rx="1521.09" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="12093.83" y="-169.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">平均赤血球Hb濃度</text>
+</g>
+
+<g id="edge35" class="edge">
+<title>hematology_mcv-&gt;hematology_mchc</title>
+<path fill="none" stroke="#b71c1c" stroke-width="18" d="M16187.48,-2651.8C16126.85,-2478.86 16027.32,-2247.14 15885.83,-2077.75 15252.32,-1319.32 14960.48,-1218.01 14062.83,-804.75 13836.29,-700.46 13584.88,-614.91 13339.57,-545.7" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="18" points="13405.14,-302.38 13185.11,-504.1 13274.07,-789.04 13405.14,-302.38" />
+<text xml:space="preserve" text-anchor="middle" x="16050.52" y="-1495.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.93</text>
+</g>
+
+<g id="edge48" class="edge">
+<title>hematology_mcv-&gt;hematology_hematocrit</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M16219.05,-2651.6C16173.02,-2461.48 16077.85,-2207.22 15885.83,-2077.75 15454.41,-1786.86 11727,-1896.09 11207.83,-1861.19 10584.46,-1819.29 9882.12,-1756.96 9346.88,-1706.3" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="9370.89,-1455.45 9187.67,-1691.1 9322.99,-1957.17 9370.89,-1455.45" />
+<text xml:space="preserve" text-anchor="middle" x="16547.04" y="-2132.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.60</text>
+</g>
+
+<g id="edge29" class="edge">
+<title>hematology_mch-&gt;hematology_mcv</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M13420.95,-3945.77C13340.54,-3879.15 13268.51,-3800.06 13221.58,-3708.25 13149.07,-3566.37 13117.61,-3470.48 13221.58,-3349.75 13340.66,-3211.48 14200.56,-3090.81 14975.27,-3008.43" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="15000.98,-3259.12 15134.13,-2991.96 14949,-2757.81 15000.98,-3259.12" />
+<text xml:space="preserve" text-anchor="middle" x="13626.21" y="-3404.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.86</text>
+</g>
+
+<g id="edge36" class="edge">
+<title>hematology_mch-&gt;hematology_mchc</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M13924.28,-3924.37C13915.56,-3753.17 13891.86,-3535.13 13831.83,-3349.75 13504.73,-2339.5 12819.16,-1291.08 12413.67,-723.26" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="12618.16,-576 12320.21,-594.05 12209.8,-871.39 12618.16,-576" />
+<text xml:space="preserve" text-anchor="middle" x="13854.49" y="-2132.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+1.18</text>
+</g>
+
+<g id="edge46" class="edge">
+<title>hematology_mch-&gt;hematology_hemoglobin</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M14086.32,-3926.43C14165.68,-3737.76 14217.09,-3500.14 14071.83,-3349.75 13831.85,-3101.3 8202.57,-3156.11 7857.83,-3134.19 7277.14,-3097.28 6625,-3036.84 6119.74,-2985.82" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="6145.46,-2735.14 5960.67,-2969.57 6094.24,-3236.53 6145.46,-2735.14" />
+<text xml:space="preserve" text-anchor="middle" x="14568.45" y="-3404.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.63</text>
+</g>
+
+<g id="node25" class="node node-has-tip" data-nodeid="hematology_platelet_count" data-label-en="PLT" data-label-jp="血小板数" data-tooltip="Hematology : Platelet Count (Cells responsible for clotting)" data-parents="hematology_mch:-0.248237,hematology_wbc_count:0.289774">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="21079.83" cy="-2893" rx="722.95" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="21079.83" y="-2730.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">血小板数</text>
+</g>
+
+<g id="edge50" class="edge">
+<title>hematology_mch-&gt;hematology_platelet_count</title>
+<path fill="none" stroke="#b71c1c" stroke-width="12.41" d="M14956.92,-4027.33C16396.73,-3760.83 18980.39,-3282.6 20282.89,-3041.51" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="12.41" points="20314.47,-3212.38 20440.17,-3012.4 20251.22,-2870.66 20314.47,-3212.38" />
+<text xml:space="preserve" text-anchor="middle" x="18926.48" y="-3404.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.25</text>
+</g>
+
+<g id="edge51" class="edge">
+<title>hematology_wbc_count-&gt;hematology_platelet_count</title>
+<path fill="none" stroke="#1b5e20" stroke-width="14.49" d="M24703.57,-10781.65C24909.17,-10580.09 25183.86,-10264.5 25301.83,-9923.23 25387.28,-9676.04 25335.97,-9594.07 25301.83,-9334.77 25171.55,-8345.05 24941.88,-8138.62 24720.58,-7165.19 24476.35,-6090.88 24529.35,-5798 24263.83,-4728.75 24173.65,-4365.58 24155.08,-4271.29 24013.83,-3924.77 23905.49,-3658.97 23950.99,-3519.91 23719.83,-3349.75 23444,-3146.7 22611.73,-3026.44 21954.58,-2960.91" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="14.49" points="21974.01,-2759 21795.54,-2945.8 21935.64,-3162.87 21974.01,-2759" />
+<text xml:space="preserve" text-anchor="middle" x="25125.21" y="-6799.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.29</text>
+</g>
+
+<g id="edge71" class="edge">
+<title>hematology_wbc_count-&gt;renalfn_uric_acid</title>
+<path fill="none" stroke="#1b5e20" stroke-width="9.18" d="M24483.98,-10766.76C24518.94,-10411.72 24529.1,-9744.82 24189.83,-9334.77 23572.76,-8588.97 22403.34,-8356.24 21710.76,-8283.72" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="9.18" points="21722.66,-8155.76 21551.57,-8269.09 21699.14,-8411.7 21722.66,-8155.76" />
+<text xml:space="preserve" text-anchor="middle" x="24852.12" y="-9504.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.18</text>
+</g>
+
+<g id="node19" class="node node-has-tip" data-nodeid="hematology_eosinophil_count" data-label-en="eosino" data-label-jp="好酸球" data-tooltip="Hematology : Eosinophils (Associated with allergies/parasites)" data-parents="">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="23454.83" cy="-5598" rx="790.83" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="23454.83" y="-5473.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">eosino</text>
+</g>
+
+<g id="node20" class="node node-has-tip" data-nodeid="hematology_basophil_count" data-label-en="baso" data-label-jp="好塩基球" data-tooltip="Hematology : Basophils (Involved in inflammatory reactions)" data-parents="hematology_eosinophil_count:0.418091">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="23334.83" cy="-4219" rx="589.3" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="23334.83" y="-4094.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">baso</text>
+</g>
+
+<g id="edge42" class="edge">
+<title>hematology_eosinophil_count-&gt;hematology_basophil_count</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M23429.27,-5303.71C23413.56,-5123.4 23393.08,-4888.41 23375.21,-4683.36" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="23626.27,-4661.58 23361.33,-4524.06 23124.17,-4705.33 23626.27,-4661.58" />
+<text xml:space="preserve" text-anchor="middle" x="23813.74" y="-4783.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.42</text>
+</g>
+
+<g id="edge30" class="edge">
+<title>hematology_basophil_count-&gt;hematology_mcv</title>
+<path fill="none" stroke="#1b5e20" stroke-width="6.09" d="M23108.91,-3946.9C22921.89,-3743.59 22637.02,-3479 22324.83,-3349.75 22109.77,-3260.71 19312.85,-3078.07 17593.3,-2973.04" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="6.09" points="17598.51,-2887.95 17433.63,-2963.32 17588.15,-3058.13 17598.51,-2887.95" />
+<text xml:space="preserve" text-anchor="middle" x="23269.85" y="-3404.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.12</text>
+</g>
+
+<g id="edge4" class="edge">
+<title>hematology_monocyte_count-&gt;h_hbp_morning_sbp_mean</title>
+<path fill="none" stroke="#b71c1c" stroke-width="9.25" d="M23800.58,-15063.47C22846.23,-14850.86 20917.6,-14448.88 19258.83,-14275.95 16045.93,-13941.01 15213.36,-14323.93 11993.83,-14060.23 11723.91,-14038.12 11436.23,-14005.74 11161.37,-13970.48" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="9.25" points="11178.39,-13842.08 11002.87,-13949.65 11144.62,-14098.92 11178.39,-13842.08" />
+<text xml:space="preserve" text-anchor="middle" x="22297.58" y="-14359.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.19</text>
+</g>
+
+<g id="edge40" class="edge">
+<title>hematology_monocyte_count-&gt;hematology_wbc_count</title>
+<path fill="none" stroke="#b71c1c" stroke-width="11.26" d="M24476.74,-14909.45C24601.14,-14463.51 24865.37,-13590.7 25202.83,-12896.75 25252.58,-12794.46 25308.88,-12790.39 25340.83,-12681.23 25486.1,-12184.95 25600.35,-11965.02 25340.83,-11517.75 25282.32,-11416.91 25195.48,-11334.36 25098.63,-11267.35" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="11.26" points="25179.42,-11131.96 24961.25,-11185.43 25017.93,-11402.79 25179.42,-11131.96" />
+<text xml:space="preserve" text-anchor="middle" x="25567.33" y="-12951.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.23</text>
+</g>
+
+<g id="node22" class="node node-has-tip" data-nodeid="hematology_lymphocyte_count" data-label-en="lymph" data-label-jp="リンパ球" data-tooltip="Hematology : Lymphocytes (Key immune system cells)" data-parents="liverfn_ast_got:0.178785">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="24013.83" cy="-12387" rx="727.72" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="24013.83" y="-12262.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">lymph</text>
+</g>
+
+<g id="edge41" class="edge">
+<title>hematology_lymphocyte_count-&gt;hematology_wbc_count</title>
+<path fill="none" stroke="#b71c1c" stroke-width="11.6" d="M24106.24,-12094.82C24169.6,-11895.17 24254.47,-11627.75 24324.12,-11408.27" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="11.6" points="24478.85,-11457.61 24372.45,-11255.98 24169.26,-11359.36 24478.85,-11457.61" />
+<text xml:space="preserve" text-anchor="middle" x="24648.83" y="-11572.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.23</text>
+</g>
+
+<g id="edge37" class="edge">
+<title>hematology_hemoglobin-&gt;hematology_mchc</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M5201.36,-2652.38C5171.16,-2478.62 5161.78,-2245.62 5272.83,-2077.75 5698.67,-1434.02 6127.37,-1613.71 6862.58,-1378.81 8141.42,-970.21 9646.54,-677.18 10713.2,-499.65" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="10753.81,-748.36 10870.83,-473.75 10672.08,-251.03 10753.81,-748.36" />
+<text xml:space="preserve" text-anchor="middle" x="7267.21" y="-1495.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.82</text>
+</g>
+
+<g id="edge49" class="edge">
+<title>hematology_hemoglobin-&gt;hematology_hematocrit</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M5273.58,-2651.51C5295.32,-2466.56 5356.09,-2219.43 5521.58,-2077.75 5826.32,-1816.86 6838.31,-1704.55 7595.42,-1656.48" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="7610.17,-1908.05 7755.09,-1647.09 7580.57,-1404.92 7610.17,-1908.05" />
+<text xml:space="preserve" text-anchor="middle" x="5926.21" y="-2132.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.86</text>
+</g>
+
+<g id="edge38" class="edge">
+<title>hematology_hematocrit-&gt;hematology_mchc</title>
+<path fill="none" stroke="#b71c1c" stroke-width="18" d="M8970.15,-1440.96C9546.56,-1229.49 10518.81,-872.81 11225.79,-613.45" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="18" points="11312.43,-850.09 11375.85,-558.4 11138.84,-376.93 11312.43,-850.09" />
+<text xml:space="preserve" text-anchor="middle" x="10977.08" y="-859.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.71</text>
+</g>
+
+<g id="node26" class="node node-has-tip" data-nodeid="liverfn_ast_got" data-label-en="GOT" data-label-jp="GOT" data-tooltip="Liver Function : Aspartate Aminotransferase (Liver/heart enzyme)" data-parents="liverfn_gamma_gtp:0.438263">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="16846.83" cy="-13766" rx="551.65" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="16846.83" y="-13641.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">GOT</text>
+</g>
+
+<g id="edge34" class="edge">
+<title>liverfn_ast_got-&gt;hematology_mch</title>
+<path fill="none" stroke="#1b5e20" stroke-width="10.46" d="M16358.93,-13628.07C15633.36,-13417.04 14315.53,-13003.07 13944.83,-12681.23 13500.32,-12295.29 13762.13,-11896.93 13311.83,-11517.75 13083.86,-11325.78 12879.84,-11520.43 12676.83,-11302.23 12153.68,-10739.89 12240.83,-10398.06 12240.83,-9630 12240.83,-9630 12240.83,-9630 12240.83,-5597 12240.83,-5114.12 12660.83,-4770.23 13081.57,-4546.89" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="10.46" points="13146.93,-4677.9 13224.71,-4475.45 13016.17,-4415.9 13146.93,-4677.9" />
+<text xml:space="preserve" text-anchor="middle" x="12645.46" y="-8814.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.21</text>
+</g>
+
+<g id="edge44" class="edge">
+<title>liverfn_ast_got-&gt;hematology_lymphocyte_count</title>
+<path fill="none" stroke="#1b5e20" stroke-width="8.94" d="M16370.94,-13616.7C16084.97,-13516.89 15760.93,-13381.03 15678.58,-13255.25 15591.31,-13121.95 15567.86,-13011.33 15678.58,-12896.75 15921.76,-12645.11 21625.26,-12712.15 21973.83,-12681.23 22371.91,-12645.91 22810.95,-12585.59 23179.43,-12528.81" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="8.94" points="23198.56,-12652.49 23337.21,-12504.04 23159.73,-12405.22 23198.56,-12652.49" />
+<text xml:space="preserve" text-anchor="middle" x="16083.21" y="-12951.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.18</text>
+</g>
+
+<g id="node27" class="node node-has-tip" data-nodeid="liverfn_alt_gpt" data-label-en="GPT" data-label-jp="GPT" data-tooltip="Liver Function : Alanine Aminotransferase (Key liver health marker)" data-parents="liverfn_ast_got:0.813698">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="14561.83" cy="-12387" rx="526.72" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="14561.83" y="-12262.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">GPT</text>
+</g>
+
+<g id="edge53" class="edge">
+<title>liverfn_ast_got-&gt;liverfn_alt_gpt</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M16815.46,-13471.88C16779.22,-13280.19 16701.12,-13039.69 16532.83,-12896.75 16134.83,-12558.7 15881.84,-12817.86 15377.83,-12681.23 15304.39,-12661.32 15228.13,-12637.84 15153.04,-12612.97" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="15235.82,-12374.96 15002.12,-12560.67 15070.78,-12851.17 15235.82,-12374.96" />
+<text xml:space="preserve" text-anchor="middle" x="17160.63" y="-12951.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.81</text>
+</g>
+
+<g id="edge19" class="edge">
+<title>liverfn_alt_gpt-&gt;ogtt_hba1c_jds</title>
+<path fill="none" stroke="#1b5e20" stroke-width="11.06" d="M14212.22,-12166.53C14117.21,-12087.67 14026.34,-11989.71 13974.58,-11876.25 13916.04,-11747.92 13920.39,-11599.64 13949.94,-11462.39" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="11.06" points="14098.72,-11505.4 13994.26,-11308.74 13801.11,-11419.56 14098.72,-11505.4" />
+<text xml:space="preserve" text-anchor="middle" x="14379.21" y="-11572.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.22</text>
+</g>
+
+<g id="node32" class="node node-has-tip" data-nodeid="lipidprofile_aip" data-label-en="AIP" data-label-jp="血漿動脈硬化指数" data-tooltip="Lipid Profile : Atherogenic Index of Plasma_log10(Triglycerides/HDL-Cholesterol)" data-parents="liverfn_alt_gpt:0.268325,lipidprofile_LDL_HDL_ratio:0.404825,renalfn_creatinine:0.170504">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="16982.83" cy="-5598" rx="1384.8" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="16982.83" y="-5435.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">血漿動脈硬化指数</text>
+</g>
+
+<g id="edge63" class="edge">
+<title>liverfn_alt_gpt-&gt;lipidprofile_aip</title>
+<path fill="none" stroke="#1b5e20" stroke-width="13.42" d="M15003.93,-12226.55C15125.09,-12183.01 15256.48,-12135.94 15377.83,-12092.77 15650.85,-11995.66 15807.41,-12098.94 15992.83,-11876.25 16040.49,-11819.01 16712.73,-7388.12 16921.46,-6006.03" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="13.42" points="17107.18,-6034.15 16945.33,-5847.91 16735.73,-5978.09 17107.18,-6034.15" />
+<text xml:space="preserve" text-anchor="middle" x="16899.89" y="-8814.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.27</text>
+</g>
+
+<g id="edge5" class="edge">
+<title>liverfn_gamma_gtp-&gt;h_hbp_morning_sbp_mean</title>
+<path fill="none" stroke="#1b5e20" stroke-width="7.82" d="M18689.81,-15163.86C17429.48,-15088.45 14772.99,-14906.28 14413.58,-14692.05 14221.31,-14577.44 14322.23,-14390.36 14129.83,-14275.95 13719.78,-14032.11 12467.64,-14116.02 11993.83,-14060.23 11737.07,-14029.99 11463.64,-13995.23 11200.34,-13960.45" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="7.82" points="11215.1,-13851.92 11042.05,-13939.38 11186.19,-14069.07 11215.1,-13851.92" />
+<text xml:space="preserve" text-anchor="middle" x="14818.21" y="-14359.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.16</text>
+</g>
+
+<g id="edge10" class="edge">
+<title>liverfn_gamma_gtp-&gt;h_hbp_morning_hr_mean</title>
+<path fill="none" stroke="#1b5e20" stroke-width="11.77" d="M18737.37,-15086.81C18232.48,-14990 17498.58,-14843.16 16862.58,-14692.05 16035.62,-14495.57 15104.84,-14241.01 14424.47,-14048.68" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="11.77" points="14469.64,-13890.21 14270.74,-14005.07 14379.7,-14207.27 14469.64,-13890.21" />
+<text xml:space="preserve" text-anchor="middle" x="17267.21" y="-14359.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.24</text>
+</g>
+
+<g id="edge52" class="edge">
+<title>liverfn_gamma_gtp-&gt;liverfn_ast_got</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M18922.79,-14975.96C18759.8,-14888.79 18572.78,-14787.22 18404.58,-14692.05 18051.26,-14492.14 17658.26,-14258.68 17355.39,-14076.3" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="17485.77,-13860.65 17218.54,-13993.67 17225.25,-14292.1 17485.77,-13860.65" />
+<text xml:space="preserve" text-anchor="middle" x="18809.21" y="-14359.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.44</text>
+</g>
+
+<g id="node31" class="node node-has-tip" data-nodeid="lipidprofile_LDL_HDL_ratio" data-label-en="LDL_HDL_ratio" data-label-jp="動脈硬化指数" data-tooltip="Lipid Profile : LDL/HDL Ratio (Atherogenic Index)" data-parents="liverfn_gamma_gtp:-0.189260">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="17871.83" cy="-12387" rx="1708.3" ry="294.23" />
+<text xml:space="preserve" text-anchor="middle" x="17871.83" y="-12262.25" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">LDL_HDL_ratio</text>
+</g>
+
+<g id="edge62" class="edge">
+<title>liverfn_gamma_gtp-&gt;lipidprofile_LDL_HDL_ratio</title>
+<path fill="none" stroke="#b71c1c" stroke-width="9.46" d="M19358.58,-14907.49C19354.82,-14720.93 19332.37,-14477.48 19254.83,-14275.95 19036.31,-13707.99 18600.08,-13158.36 18275.7,-12800.04" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="9.46" points="18373.07,-12710.2 18167.16,-12682.73 18178.58,-12890.14 18373.07,-12710.2" />
+<text xml:space="preserve" text-anchor="middle" x="19521.42" y="-13641.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.19</text>
+</g>
+
+<g id="edge72" class="edge">
+<title>liverfn_gamma_gtp-&gt;renalfn_uric_acid</title>
+<path fill="none" stroke="#1b5e20" stroke-width="8.27" d="M19967.14,-15092.28C20195.05,-15018.98 20430.72,-14896.51 20566.83,-14692.05 21127.57,-13849.75 20368.28,-11137.65 20529.83,-10138.75 20613.08,-9624.03 20816.23,-9059.82 20968.89,-8683.53" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="8.27" points="21075.75,-8727.95 21030.22,-8535.81 20861.99,-8639.21 21075.75,-8727.95" />
+<text xml:space="preserve" text-anchor="middle" x="21029.93" y="-11572.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.17</text>
+</g>
+
+<g id="edge75" class="edge">
+<title>liverfn_gamma_gtp-&gt;renalfn_sodium</title>
+<path fill="none" stroke="#b71c1c" stroke-width="13.23" d="M19986.31,-15116.44C20271.17,-15047.18 20589.14,-14921.19 20797.83,-14692.05 22019.33,-13350.87 22018.11,-10985.7 21962.15,-10038.77" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="13.23" points="22146.92,-10026.34 21951.29,-9879.3 21777.4,-10051.51 22146.92,-10026.34" />
+<text xml:space="preserve" text-anchor="middle" x="22242.79" y="-12262.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.26</text>
+</g>
+
+<g id="node36" class="node node-has-tip" data-nodeid="renalfn_potassium" data-label-en="K" data-label-jp="カリウム" data-tooltip="Renal Function : Potassium" data-parents="liverfn_gamma_gtp:-0.189875,renalfn_creatinine:0.246839">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="20141.83" cy="-5598" rx="722.95" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="20141.83" y="-5435.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">カリウム</text>
+</g>
+
+<g id="edge76" class="edge">
+<title>liverfn_gamma_gtp-&gt;renalfn_potassium</title>
+<path fill="none" stroke="#b71c1c" stroke-width="9.49" d="M19987.85,-15118.11C20336.62,-15048.43 20761.84,-14921.55 21083.83,-14692.05 21486.15,-14405.3 22257.59,-12833.05 22296.83,-12681.23 22362.29,-12428.02 22374.73,-12342.44 22296.83,-12092.77 22040.07,-11269.83 21609.7,-11252.38 21193.83,-10497.25 21060.1,-10254.43 21031.84,-10188.03 20949.83,-9923.23 20514.9,-8518.71 20277.17,-6781.11 20186.01,-6005.73" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="9.49" points="20318.08,-5990.75 20167.85,-5846.89 20053.97,-6020.96 20318.08,-5990.75" />
+<text xml:space="preserve" text-anchor="middle" x="21558.33" y="-10193.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.19</text>
+</g>
+
+<g id="edge58" class="edge">
+<title>liverfn_albumin-&gt;liverfn_total_protein</title>
+<path fill="none" stroke="#1b5e20" stroke-width="17.84" d="M8212.17,-3977.75C8168.44,-3643.51 8142.32,-3036.07 8442.58,-2651.81 8734.3,-2278.48 8899.83,-2250.93 9340.83,-2077.75 9920.8,-1850 10621.17,-1734.67 11135.21,-1676.96" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="17.84" points="11160.79,-1925.42 11293.97,-1660.37 11108.88,-1428.58 11160.79,-1925.42" />
+<text xml:space="preserve" text-anchor="middle" x="8847.21" y="-2768.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.36</text>
+</g>
+
+<g id="node37" class="node node-has-tip" data-nodeid="renalfn_chloride" data-label-en="Cl" data-label-jp="クロール" data-tooltip="Renal Function : Chloride" data-parents="liverfn_albumin:-0.240430,renalfn_creatinine:0.175694,renalfn_sodium:0.633740,renalfn_calcium:-0.162111">
+<ellipse fill="#d9e6fa" stroke="#0f172a" cx="21595.83" cy="-1620" rx="722.95" ry="241.19" />
+<text xml:space="preserve" text-anchor="middle" x="21595.83" y="-1457.75" font-family="Helvetica,sans-Serif" font-weight="bold" font-size="320.00" fill="#02172b">クロール</text>
+</g>
+
+<g id="edge78" class="edge">
+<title>liverfn_albumin-&gt;renalfn_chloride</title>
+<path fill="none" stroke="#b71c1c" stroke-width="12.02" d="M8259.37,-3977.76C8276.84,-3782.93 8332.44,-3514.5 8498.83,-3349.75 8758.68,-3092.48 8954.54,-3273.01 9292.83,-3134.19 9696.48,-2968.56 9750,-2830.96 10147.83,-2651.81 10860.4,-2330.92 11042.34,-2225 11809.83,-2077.75 12825.76,-1882.84 15426.5,-1909.42 16459.83,-1861.19 17952.28,-1791.54 19688.65,-1710.29 20712.02,-1662.39" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="12.02" points="20719.74,-1830.51 20871.69,-1654.91 20703.99,-1494.28 20719.74,-1830.51" />
+<text xml:space="preserve" text-anchor="middle" x="10512.33" y="-2768.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.24</text>
+</g>
+
+<g id="edge85" class="edge">
+<title>liverfn_albumin-&gt;renalfn_calcium</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M8376.14,-3979.88C8498.71,-3750.81 8686.04,-3428.04 8806.58,-3349.75 9350.86,-2996.25 9608.97,-3230.15 10250.83,-3134.19 10464.03,-3102.32 10693.15,-3068.03 10909.62,-3035.62" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="10946.55,-3284.9 11067.47,-3011.98 10871.91,-2786.46 10946.55,-3284.9" />
+<text xml:space="preserve" text-anchor="middle" x="9211.21" y="-3404.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.62</text>
+</g>
+
+<g id="edge20" class="edge">
+<title>lipidprofile_LDL_HDL_ratio-&gt;ogtt_hba1c_jds</title>
+<path fill="none" stroke="#1b5e20" stroke-width="9.18" d="M17149.64,-12119.89C16529.24,-11891.28 15634.05,-11561.43 14980.35,-11320.55" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="9.18" points="15024.77,-11200 14830.22,-11265.23 14935.93,-11441.11 15024.77,-11200" />
+<text xml:space="preserve" text-anchor="middle" x="16852.57" y="-11572.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.18</text>
+</g>
+
+<g id="edge59" class="edge">
+<title>lipidprofile_LDL_HDL_ratio-&gt;liverfn_total_protein</title>
+<path fill="none" stroke="#1b5e20" stroke-width="6.42" d="M18010.56,-12093.36C18177.2,-11728.35 18451.88,-11081.1 18592.83,-10497.25 18683.83,-10120.33 18687.83,-10017.75 18687.83,-9630 18687.83,-9630 18687.83,-9630 18687.83,-7559 18687.83,-7067.21 18823.05,-6956.5 18861.83,-6466.25 18922.74,-5696.43 19015.71,-5485.49 18861.83,-4728.75 18729.17,-4076.34 18819.78,-3735.03 18276.83,-3349.75 17672.8,-2921.12 15666.67,-3324.36 14950.83,-3134.19 14681.74,-3062.71 13166.92,-2295.05 12360.36,-1881.49" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="6.42" points="12401.49,-1801.64 12218.13,-1808.46 12319.44,-1961.44 12401.49,-1801.64" />
+<text xml:space="preserve" text-anchor="middle" x="19239.76" y="-6799.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.13</text>
+</g>
+
+<g id="edge64" class="edge">
+<title>lipidprofile_LDL_HDL_ratio-&gt;lipidprofile_aip</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M18400.11,-12106.75C18483.31,-12041.4 18559.86,-11964.57 18614.83,-11876.25 19025.6,-11216.32 18963,-10901.82 18814.83,-10138.75 18650.44,-9292.09 17595.25,-6934.53 17165.02,-5993.9" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="17394.11,-5888.9 17098.35,-5848.55 16936.01,-6099.05 17394.11,-5888.9" />
+<text xml:space="preserve" text-anchor="middle" x="18891.46" y="-8814.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.40</text>
+</g>
+
+<g id="edge26" class="edge">
+<title>renalfn_creatinine-&gt;hematology_rbc_count</title>
+<path fill="none" stroke="#b71c1c" stroke-width="11.57" d="M20631.74,-6806.93C20289.68,-6765.45 19898.3,-6719.85 19541.83,-6682.81 15282.9,-6240.17 10178.26,-5825.49 8171.05,-5666.94" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="11.57" points="8183.89,-5505.4 8011.65,-5654.38 8158.42,-5828.5 8183.89,-5505.4" />
+<text xml:space="preserve" text-anchor="middle" x="17566.05" y="-6162.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.23</text>
+</g>
+
+<g id="edge65" class="edge">
+<title>renalfn_creatinine-&gt;lipidprofile_aip</title>
+<path fill="none" stroke="#1b5e20" stroke-width="8.53" d="M20737.58,-6771.1C20343.95,-6691.54 19866.7,-6585.8 19444.58,-6466.25 18848.14,-6297.33 18186.15,-6061.28 17699,-5878.1" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="8.53" points="17741.43,-5766.54 17549.53,-5821.46 17656.86,-5989.76 17741.43,-5766.54" />
+<text xml:space="preserve" text-anchor="middle" x="19849.21" y="-6162.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.17</text>
+</g>
+
+<g id="edge77" class="edge">
+<title>renalfn_creatinine-&gt;renalfn_potassium</title>
+<path fill="none" stroke="#1b5e20" stroke-width="12.34" d="M20921.26,-6730.74C20777.13,-6664.48 20633.86,-6577.89 20522.58,-6466.25 20395.02,-6338.28 20306.82,-6160.38 20247.69,-5998.99" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="12.34" points="20412.14,-5945.96 20198.53,-5846.82 20083.29,-6052.19 20412.14,-5945.96" />
+<text xml:space="preserve" text-anchor="middle" x="20927.21" y="-6162.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.25</text>
+</g>
+
+<g id="edge79" class="edge">
+<title>renalfn_creatinine-&gt;renalfn_chloride</title>
+<path fill="none" stroke="#1b5e20" stroke-width="8.78" d="M22481.28,-6809.05C23547.35,-6620.23 25151.83,-6132.78 25151.83,-4909 25151.83,-4909 25151.83,-4909 25151.83,-2892 25151.83,-2507.09 25155.84,-2320.13 24856.83,-2077.75 24502.46,-1790.49 23322.56,-1683.88 22484.15,-1644.32" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="8.78" points="22489.78,-1521.47 22324.62,-1637.43 22479.16,-1767.21 22489.78,-1521.47" />
+<text xml:space="preserve" text-anchor="middle" x="25556.46" y="-4094.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.18</text>
+</g>
+
+<g id="edge86" class="edge">
+<title>renalfn_creatinine-&gt;renalfn_calcium</title>
+<path fill="none" stroke="#1b5e20" stroke-width="11.71" d="M21538.39,-6682.41C21501.52,-6322.64 21376.78,-5649.83 20954.83,-5303.77 20691.44,-5087.75 20525.89,-5236.31 20219.58,-5087.25 19023.57,-4505.21 19039.42,-3785.87 17782.83,-3349.75 16853.18,-3027.1 14338.62,-3235.84 13359.83,-3134.19 13164.22,-3113.88 12955.32,-3085.11 12757.34,-3054.51" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="11.71" points="12783.29,-2892.59 12599.48,-3029.36 12731.68,-3216.48 12783.29,-2892.59" />
+<text xml:space="preserve" text-anchor="middle" x="20624.21" y="-4783.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.23</text>
+</g>
+
+<g id="edge67" class="edge">
+<title>renalfn_uric_acid-&gt;renalfn_creatinine</title>
+<path fill="none" stroke="#1b5e20" stroke-width="14.84" d="M21242.61,-7962.93C21298.3,-7777.22 21371.69,-7532.47 21433.21,-7327.27" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="14.84" points="21632.25,-7387.04 21479.14,-7174.09 21234.13,-7267.66 21632.25,-7387.04" />
+<text xml:space="preserve" text-anchor="middle" x="21818.71" y="-7435.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.30</text>
+</g>
+
+<g id="edge80" class="edge">
+<title>renalfn_sodium-&gt;renalfn_chloride</title>
+<path fill="none" stroke="#1b5e20" stroke-width="18" d="M22452.11,-9433.85C23265.81,-9103.14 24817.7,-8349.09 25574.83,-7165.19 26357.6,-5941.22 26327.11,-5341.68 26005.83,-3924.77 25804.63,-3037.41 25859.75,-2611.46 25122.83,-2077.75 24714.57,-1782.07 23392.24,-1677.76 22487.97,-1640.98" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="18" points="22497.56,-1389.17 22328.3,-1635.04 22478.82,-1892.82 22497.56,-1389.17" />
+<text xml:space="preserve" text-anchor="middle" x="26623.01" y="-5473.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.63</text>
+</g>
+
+<g id="edge60" class="edge">
+<title>renalfn_calcium-&gt;liverfn_total_protein</title>
+<path fill="none" stroke="#1b5e20" stroke-width="13.43" d="M11854.83,-2651.44C11854.83,-2476.49 11854.83,-2235.38 11854.83,-2030.38" />
+<polygon fill="#1b5e20" stroke="#1b5e20" stroke-width="13.43" points="12042.87,-2030.47 11854.83,-1870.47 11666.79,-2030.47 12042.87,-2030.47" />
+<text xml:space="preserve" text-anchor="middle" x="12259.46" y="-2132.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#1b5e20">+0.27</text>
+</g>
+
+<g id="edge81" class="edge">
+<title>renalfn_calcium-&gt;renalfn_chloride</title>
+<path fill="none" stroke="#b71c1c" stroke-width="8.11" d="M12704.28,-2822.05C13436.8,-2750.48 14430.32,-2623.16 14780.83,-2436.25 14972.19,-2334.21 14916.35,-2171.65 15111.83,-2077.75 15360.04,-1958.53 18999.74,-1755.55 20714.47,-1665.87" />
+<polygon fill="#b71c1c" stroke="#b71c1c" stroke-width="8.11" points="20720.14,-1779.21 20874.02,-1657.57 20708.34,-1552.56 20720.14,-1779.21" />
+<text xml:space="preserve" text-anchor="middle" x="15476.33" y="-2132.25" font-family="Helvetica,sans-Serif" font-size="320.00" fill="#b71c1c">-0.16</text>
+</g>
+</g>
+</g><defs><filter id="node-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur in="SourceGraphic" stdDeviation="3" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter><filter id="edge-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs></svg>
+        <div class="zoom-controls mobile-only">
+            <div class="zoom-btn" id="zoom-in">+</div>
+            <div class="zoom-btn" id="zoom-out">−</div>
+        </div>
+    </div>
+
+    <div id="resizer"></div>
+
+    <div class="sidebar-container" id="sidebar-html-container"
+        data-total-pathways="86" 
+        data-highest-src="hematology_mch" 
+        data-highest-tgt="hematology_mchc" 
+        data-highest-val="+1.1756" 
+        data-lowest-src="hematology_mcv" 
+        data-lowest-tgt="hematology_mchc" 
+        data-lowest-val="-0.9334">
+        <div class="sidebar-content" id="sidebar-content-area"></div>
+        <div class="sidebar-footer" id="sidebar-footer-area"></div>
+    </div>
+    <script>
+    (function () {
+    "use strict";
+
+    var svg = document.querySelector("svg");
+    var NS  = "http://www.w3.org/2000/svg";
+    var currentLang = "jp";
+    var selectedNodes = new Set();
+    var shiftSel = [];          
+    var edgeRefCount = new Map();
+    var HOVER_SCALE = 4.0;
+    var showCalc = true;             
+    var lastEffect = null;           
+    var transform = { x: 0, y: 0, scale: 1 };
+    var graphLayer = document.getElementById("graph-layer");
+
+    function applyTransform() {
+        graphLayer.setAttribute("transform", "translate(" + transform.x + "," + transform.y + ") scale(" + transform.scale + ")");
+    }
+
+    var isPanning = false;
+    var startPoint = { x: 0, y: 0 };
+    var startTransform = { x: 0, y: 0 };
+
+    svg.addEventListener("wheel", function(e) {
+        e.preventDefault();
+        var pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+        var svgP = pt.matrixTransform(svg.getScreenCTM().inverse());
+        var layerP = { x: (svgP.x - transform.x) / transform.scale, y: (svgP.y - transform.y) / transform.scale };
+        var zoom = Math.exp(e.deltaY * -0.001);
+        var newScale = transform.scale * zoom;
+        if (newScale < 0.2 || newScale > 10) return;
+        transform.scale = newScale;
+        transform.x = svgP.x - layerP.x * transform.scale;
+        transform.y = svgP.y - layerP.y * transform.scale;
+        applyTransform();
+    }, { passive: false });
+
+    svg.addEventListener("mousedown", function(e) {
+        if (e.target.closest('#graph-layer') && !e.target.closest('.node-has-tip')) {
+            isPanning = true; startPoint = { x: e.clientX, y: e.clientY }; startTransform = { x: transform.x, y: transform.y };
+        }
+    });
+    svg.addEventListener("mousemove", function(e) {
+        if (isPanning) {
+            var PAN_SPEED = 1.5;
+            var dx = (e.clientX - startPoint.x) * (1 / transform.scale) * PAN_SPEED;
+            var dy = (e.clientY - startPoint.y) * (1 / transform.scale) * PAN_SPEED;
+            transform.x = startTransform.x + dx * transform.scale;
+            transform.y = startTransform.y + dy * transform.scale;
+            applyTransform();
+        }
+    });
+    svg.addEventListener("mouseup", function() { isPanning = false; });
+    svg.addEventListener("mouseleave", function() { isPanning = false; });
+
+    var isTouchPanning = false;
+    var lastTouch = { x: 0, y: 0 };
+    var initialPinchDist = null;
+    var initialScale = 1;
+
+    function getDistance(touches) {
+        var dx = touches[0].clientX - touches[1].clientX;
+        var dy = touches[0].clientY - touches[1].clientY;
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    svg.addEventListener("touchstart", function(e) {
+        if (e.touches.length === 1 && !e.target.closest('.node-has-tip') && !e.target.closest('.zoom-btn')) {
+            isTouchPanning = true;
+            lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        } else if (e.touches.length === 2) {
+            isTouchPanning = false;
+            initialPinchDist = getDistance(e.touches);
+            initialScale = transform.scale;
+        }
+    }, {passive: false});
+
+    svg.addEventListener("touchmove", function(e) {
+        if (isTouchPanning && e.touches.length === 1) {
+            e.preventDefault(); 
+            var PAN_SPEED = 1.5;
+            var dx = (e.touches[0].clientX - lastTouch.x) * (1 / transform.scale) * PAN_SPEED;
+            var dy = (e.touches[0].clientY - lastTouch.y) * (1 / transform.scale) * PAN_SPEED;
+            transform.x += dx * transform.scale;
+            transform.y += dy * transform.scale;
+            lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            applyTransform();
+        } else if (e.touches.length === 2 && initialPinchDist) {
+            e.preventDefault();
+            var currentDist = getDistance(e.touches);
+            var zoomFactor = currentDist / initialPinchDist;
+            var newScale = initialScale * zoomFactor;
+            newScale = Math.max(0.2, Math.min(10, newScale));
+
+            var centerX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+            var centerY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+
+            var pt = svg.createSVGPoint(); pt.x = centerX; pt.y = centerY;
+            var svgP = pt.matrixTransform(svg.getScreenCTM().inverse());
+            var layerP = { x: (svgP.x - transform.x) / transform.scale, y: (svgP.y - transform.y) / transform.scale };
+
+            transform.scale = newScale;
+            transform.x = svgP.x - layerP.x * transform.scale;
+            transform.y = svgP.y - layerP.y * transform.scale;
+
+            initialPinchDist = currentDist;
+            initialScale = newScale;
+            applyTransform();
+        }
+    }, {passive: false});
+
+    svg.addEventListener("touchend", function(e) { 
+        isTouchPanning = false; 
+        if (e.touches.length < 2) initialPinchDist = null;
+    });
+
+    function handleZoomIn(e) {
+        e.preventDefault(); e.stopPropagation(); transform.scale = Math.min(10, transform.scale * 1.3); applyTransform();
+    }
+    function handleZoomOut(e) {
+        e.preventDefault(); e.stopPropagation(); transform.scale = Math.max(0.2, transform.scale / 1.3); applyTransform();
+    }
+
+    document.getElementById('zoom-in').addEventListener('click', handleZoomIn);
+    document.getElementById('zoom-in').addEventListener('touchend', handleZoomIn);
+    document.getElementById('zoom-out').addEventListener('click', handleZoomOut);
+    document.getElementById('zoom-out').addEventListener('touchend', handleZoomOut);
+
+    document.addEventListener("keydown", function(e) {
+        if (e.key === "Escape") { clearShiftSel(); resetHighlighting(); }
+    });
+
+    svg.addEventListener("contextmenu", function(e) {
+        e.preventDefault(); transform.x = 0; transform.y = 0; transform.scale = 1; applyTransform(); 
+        selectedNodes.clear(); resetHighlighting();
+    });
+
+    var tipG  = document.createElementNS(NS, "g");
+    tipG.id   = "svg-tooltip-g";
+    tipG.style.pointerEvents = "none";
+    var tipBg = document.createElementNS(NS, "rect");
+    tipBg.setAttribute("fill", "#263238"); tipBg.setAttribute("rx", "6"); tipBg.setAttribute("ry", "6");
+    var tipTx = document.createElementNS(NS, "text");
+    tipTx.setAttribute("fill", "#FFFFFF"); tipTx.setAttribute("font-family", "Helvetica, sans-serif"); tipTx.setAttribute("font-size", (16 * HOVER_SCALE) + "px");
+    tipTx.setAttribute("x",  (12 * HOVER_SCALE) + ""); tipTx.setAttribute("y",  (24 * HOVER_SCALE) + "");
+    tipG.appendChild(tipBg); tipG.appendChild(tipTx); svg.appendChild(tipG); tipG.style.display = "none";
+
+    function showHoverTip(text, mouseX, mouseY) {
+        if (!text || text.trim() === "") return;
+        tipTx.textContent = text; tipG.style.display = "block";
+        var bb  = tipTx.getBBox(); var pad = 12 * HOVER_SCALE;
+        tipBg.setAttribute("width",  ((bb.width > 0 ? bb.width : text.length * 9 * HOVER_SCALE) + pad * 2) + "");
+        tipBg.setAttribute("height", ((bb.height > 0 ? bb.height : 22 * HOVER_SCALE) + pad * 1.5) + "");
+        var pt = svg.createSVGPoint(); pt.x = mouseX; pt.y = mouseY;
+        var svgPt = pt.matrixTransform(svg.getScreenCTM().inverse());
+        tipG.setAttribute("transform", "translate(" + (svgPt.x + 20) + "," + (svgPt.y + 14) + ")");
+     }
+
+    function hideHoverTip() { tipG.style.display = "none"; }
+
+    function showTotalEffect(srcId, tgtId, resultObj) {
+        lastEffect = { src: srcId, tgt: tgtId, value: resultObj.value, posPaths: resultObj.posPaths, negPaths: resultObj.negPaths };
+        _renderTotalEffect();
+    }
+
+    function buildPathHtml(pObj, pathIdx, type) {
+        var langEn = (currentLang === "en");
+        function getNodeName(id) {
+            var nd = getSvgNodeById(id);
+            return nd ? (langEn ? nd.getAttribute("data-label-en") : nd.getAttribute("data-label-jp")) : id;
+        }
+
+        var valSign = pObj.val >= 0 ? "+" : "";
+        var valClass = pObj.val >= 0 ? "positive" : "negative";
+        var chainHtml = '';
+        pObj.nodes.forEach(function(nodeId, idx) {
+            chainHtml += '<span class="path-node-badge">' + getNodeName(nodeId) + '</span>';
+            if (idx < pObj.nodes.length - 1) {
+                var w = pObj.weights[idx];
+                var arrowClass = w >= 0 ? 'positive' : 'negative';
+                chainHtml += '<span class="path-arrow ' + arrowClass + '">\u279C</span>';
+            }
+        });
+
+        return '<div class="path-row" id="path-row-' + type + '-' + pathIdx + '">' +
+               '  <div class="path-chain">' + chainHtml + '</div>' +
+               '  <div class="path-value-badge ' + valClass + '">' + valSign + pObj.val.toFixed(4) + '</div>' +
+               '</div>';
+    }
+
+    function addPathRowEventListeners(paths, type) {
+        paths.forEach(function(pObj, pathIdx) {
+            var row = document.getElementById("path-row-" + type + "-" + pathIdx);
+            if (row) {
+                row.addEventListener("mouseenter", function() { highlightPaths([pObj], lastEffect.src, lastEffect.tgt); });
+                row.addEventListener("mouseleave", function() {
+                    var allActivePaths = [].concat((lastEffect.posPaths || []).slice(0, 6), (lastEffect.negPaths || []).slice(0, 6));
+                    highlightPaths(allActivePaths, lastEffect.src, lastEffect.tgt);
+                });
+            }
+        });
+    }
+
+    function _renderTotalEffect() {
+        var contentArea = document.getElementById("sidebar-content-area");
+        if (!contentArea) return;
+        var langEn = (currentLang === "en");
+
+        if (!lastEffect) {
+            contentArea.innerHTML = '<div class="welcome-card">' +
+                '  <div class="welcome-icon">\u26A1</div>' +
+                '  <h2 class="welcome-title">' + (langEn ? 'Causal Explorer' : '因果パス探索') + '</h2>' +
+                '  <p class="welcome-text">' + (langEn ? 'Decompose and trace causal relationships between nodes.' : 'ネットワーク内のノード間の因果関係を分解・追跡します。') + '</p>' +
+                '  <div class="instruction-box">' +
+                '    <div class="instruction-step">' +
+                '      <span class="step-number">1</span>' +
+                '      <span class="step-text">' + (langEn ? 'Desktop & Mobile: <strong>Double-click</strong> or <strong>Double-tap</strong> a node to select it as a Cause.' : 'PC＆スマホ: ノードを<strong>ダブルクリック（またはダブルタップ）</strong>して原因を選択。') + '</span>' +
+                '    </div>' +
+                '    <div class="instruction-step">' +
+                '      <span class="step-number">2</span>' +
+                '      <span class="step-text">' + (langEn ? 'Double-tap a second node to trace the effect.' : '2つ目のノードをダブルタップして結果を追跡します。') + '</span>' +
+                '    </div>' +
+                '  </div></div>';
+            return;
+        }
+
+        function getNodeName(id) {
+            var nd = getSvgNodeById(id);
+            return nd ? (langEn ? nd.getAttribute("data-label-en") : nd.getAttribute("data-label-jp")) : id;
+        }
+
+        var sName = getNodeName(lastEffect.src); var tName = getNodeName(lastEffect.tgt);
+        var val = lastEffect.value; var sign  = val >= 0 ? "+" : ""; var valStr = sign + val.toFixed(4);
+        var effectType = val > 0 ? (langEn ? 'Positive Causal Effect' : '正の因果効果') : (val < 0 ? (langEn ? 'Negative Causal Effect' : '負の因果効果') : (langEn ? 'No Causal Effect' : '因果効果なし'));
+        var badgeClass = val > 0 ? 'positive' : (val < 0 ? 'negative' : 'neutral');
+        var valClass = val > 0 ? 'positive' : (val < 0 ? 'negative' : 'neutral');
+        var interpretation = langEn 
+            ? 'Holding other variables constant, a 1 std dev increase in <strong>' + sName + '</strong> causes an estimated <strong>' + val.toFixed(4) + '</strong> std dev change in <strong>' + tName + '</strong>.'
+            : '\u4ed6\u306e\u5909\u6570\u3092\u4e00\u5b9a\u3068\u3057\u305f\u5834\u5408\u3001<strong>' + sName + '</strong>\u304c 1 \u6a19\u6e96\u504f\u5dee\u5897\u52a0\u3059\u308b\u3068\u3001<strong>' + tName + '</strong>\u304c\u63a8\u5b9a\u3067 <strong>' + val.toFixed(4) + '</strong> \u6a19\u6e96\u504f\u5dee\u5909\u5316\u3057\u307e\u3059\u3002';
+
+        var topPos = (lastEffect.posPaths || []).slice(0, 6); var topNeg = (lastEffect.negPaths || []).slice(0, 6);
+
+        var html = '<div class="card connection-header-card"><div class="connection-nodes">' +
+            '<div class="node-pill cause-pill">' + sName + '</div><div class="connection-arrow">\u279C</div><div class="node-pill effect-pill">' + tName + '</div></div></div>' +
+            '<div class="card total-effect-card"><div class="effect-inline-row"><div class="card-label">' + (langEn ? 'Total Causal Effect:' : '総合因果効果:') + '</div>' +
+            '<div class="effect-value ' + valClass + '">' + valStr + '</div><div class="effect-badge ' + badgeClass + '">' + effectType + '</div></div>' +
+            '<div class="effect-description">' + interpretation + '</div></div>';
+
+        if (showCalc) {
+            html += '<div class="card"><h3 class="pathways-section-title positive">\ud83d\udfe2 ' + (langEn ? 'Positive Pathways' : '正の因果パス') + ' (' + topPos.length + ' ' + (langEn ? 'of' : '/') + ' ' + lastEffect.posPaths.length + ')</h3><div class="pathways-list">';
+            if (topPos.length === 0) { html += ' <div class="no-paths-text">' + (langEn ? 'No positive pathways detected.' : '検出された正のパスはありません。') + '</div>'; } 
+            else { topPos.forEach(function(pObj, pathIdx) { html += buildPathHtml(pObj, pathIdx, 'pos'); }); }
+            html += '</div></div>';
+
+            html += '<div class="card"><h3 class="pathways-section-title negative">\ud83d\udd34 ' + (langEn ? 'Negative Pathways' : '負の因果パス') + ' (' + topNeg.length + ' ' + (langEn ? 'of' : '/') + ' ' + lastEffect.negPaths.length + ')</h3><div class="pathways-list">';
+            if (topNeg.length === 0) { html += ' <div class="no-paths-text">' + (langEn ? 'No negative pathways detected.' : '検出された負のパスはありません。') + '</div>'; } 
+            else { topNeg.forEach(function(pObj, pathIdx) { html += buildPathHtml(pObj, pathIdx, 'neg'); }); }
+            html += '</div></div>';
+        }
+
+        contentArea.innerHTML = html;
+        addPathRowEventListeners(topPos, 'pos'); addPathRowEventListeners(topNeg, 'neg');
+    }
+
+    function hideTotalEffect() { lastEffect = null; _renderTotalEffect(); }
+
+    function buildAdjMap() {
+        var adj = {};
+        document.querySelectorAll(".node-has-tip").forEach(function(nd) {
+            var childId = nd.getAttribute("data-nodeid"); var raw = nd.getAttribute("data-parents") || "";
+            if (!raw.trim()) return;
+            raw.split(",").forEach(function(tok) {
+                var parts = tok.split(":");
+                if (parts.length === 2) {
+                    var parentId = parts[0], weight = parseFloat(parts[1]);
+                    if (!adj[parentId]) adj[parentId] = [];
+                    adj[parentId].push({target: childId, weight: weight});
+                }
+            });
+        });
+        return adj;
+    }
+
+    function calcTotalEffectDecomposition(srcId, tgtId) {
+        var adj = buildAdjMap(); var allPaths = [];
+        function dfs(cur, tgt, currentPathWeights, pathNodes) {
+            if (cur === tgt) {
+                if (currentPathWeights.length > 0) {
+                    allPaths.push({ nodes: pathNodes, weights: currentPathWeights, val: currentPathWeights.reduce(function(a, b) { return a * b; }, 1.0) });
+                }
+                return;
+            }
+            var neighbors = adj[cur] || [];
+            for (var i = 0; i < neighbors.length; i++) {
+                if (pathNodes.indexOf(neighbors[i].target) !== -1) continue;
+                dfs(neighbors[i].target, tgt, currentPathWeights.concat([neighbors[i].weight]), pathNodes.concat([neighbors[i].target]));
+            }
+        }
+        dfs(srcId, tgtId, [], [srcId]);
+        var totalSum = allPaths.reduce(function(acc, p) { return acc + p.val; }, 0.0);
+        var posPaths = [], negPaths = [];
+        allPaths.forEach(function(p) { if (p.val >= 0) posPaths.push(p); else negPaths.push(p); });
+        posPaths.sort(function(a, b){ return b.val - a.val; }); negPaths.sort(function(a, b){ return a.val - b.val; });
+        return { value: totalSum, posPaths: posPaths, negPaths: negPaths };
+    }
+
+    function resetHighlighting() {
+        document.querySelectorAll(".node-has-tip").forEach(function(nd) { nd.setAttribute("opacity", "1"); unhighlightNode(nd); });
+        document.querySelectorAll("g.edge").forEach(function(eg) { eg.setAttribute("opacity", "1"); removeEdgeHL(eg); });
+    }
+
+    function highlightPaths(paths, srcId, tgtId) {
+        document.querySelectorAll(".node-has-tip").forEach(function(nd) { nd.setAttribute("opacity", "0.15"); unhighlightNode(nd); });
+        document.querySelectorAll("g.edge").forEach(function(eg) { eg.setAttribute("opacity", "0.15"); removeEdgeHL(eg); });
+        var validNodes = new Set(); var validEdges = new Set();
+        paths.forEach(function(pObj) {
+            for(var i=0; i<pObj.nodes.length; i++) {
+                validNodes.add(pObj.nodes[i]);
+                if(i < pObj.nodes.length - 1) validEdges.add(pObj.nodes[i] + "->" + pObj.nodes[i+1]);
+            }
+        });
+        validNodes.forEach(function(nid) {
+            var nd = getSvgNodeById(nid);
+            if (!nd) return;
+            nd.setAttribute("opacity", "1");
+            var s = nd.querySelector("polygon, ellipse, path");
+            if (s) {
+                if (!s._origStroke) s._origStroke = s.getAttribute("stroke") || "";
+                if (!s._origSW)     s._origSW     = s.getAttribute("stroke-width") || "1";
+                s.setAttribute("filter", "url(#node-glow)");
+
+                if (nid === srcId) { s.setAttribute("stroke", "#3B82F6"); s.setAttribute("stroke-width", "28"); } 
+                else if (nid === tgtId) { s.setAttribute("stroke", "#8B5CF6"); s.setAttribute("stroke-width", "28"); }
+                else { s.setAttribute("stroke", "#FFD700"); s.setAttribute("stroke-width", "16"); }
+            }
+        });
+        document.querySelectorAll("g.edge").forEach(function(eg) {
+            var t = eg.querySelector("title"); if (!t) return;
+            var parts = t.textContent.trim().split(/\s*->\s*|\s*--\s*/);
+            if (parts.length === 2 && validEdges.has(parts[0] + "->" + parts[1])) { eg.setAttribute("opacity", "1"); applyEdgeHL(eg, true); }
+        });
+    }
+
+    function getIncidentEdges(nodeId) {
+        var edges = [];
+        document.querySelectorAll("g.edge").forEach(function(eg) {
+            var t = eg.querySelector("title"); if (!t) return;
+            var parts = t.textContent.trim().split(/\s*->\s*|\s*--\s*/);
+            if (parts.indexOf(nodeId) !== -1) edges.push(eg);
+        });
+        return edges;
+    }
+
+    var edgeSaveMap = new Map();
+    function applyEdgeHL(eg, isPathMode) {
+        if (!edgeSaveMap.has(eg)) {
+            edgeSaveMap.set(eg, true);
+            eg._origOpacity  = eg.getAttribute("opacity") || "1";
+            eg.querySelectorAll("path, polygon").forEach(function(p) {
+                p._origSW  = p.getAttribute("stroke-width") || "1"; p._origOp2 = p.getAttribute("opacity") || "1";
+            });
+        }
+        eg.setAttribute("opacity", "1"); eg.setAttribute("filter", "url(#edge-glow)");
+        eg.querySelectorAll("path, polygon").forEach(function(p) {
+            var bSW = parseFloat(p._origSW) || 1; var nSW = isPathMode ? Math.min(24, bSW * 3.5) : Math.min(12, bSW * 1.8); 
+            p.setAttribute("stroke-width", nSW); p.setAttribute("opacity", "1");
+        });
+    }
+    function removeEdgeHL(eg) {
+        if (!edgeSaveMap.has(eg)) return;
+        eg.setAttribute("opacity", eg._origOpacity);
+        eg.querySelectorAll("path, polygon").forEach(function(p) { p.setAttribute("stroke-width", p._origSW); p.setAttribute("opacity", p._origOp2); });
+        eg.removeAttribute("filter"); edgeSaveMap.delete(eg);
+    }
+
+    function highlightNode(nd) {
+        var s = nd.querySelector("polygon, ellipse, path"); if (!s) return;
+        if (!s._origStroke) s._origStroke = s.getAttribute("stroke") || "";
+        if (!s._origSW)     s._origSW     = s.getAttribute("stroke-width") || "1";
+        s.setAttribute("filter", "url(#node-glow)"); s.setAttribute("stroke", "#FFD700"); s.setAttribute("stroke-width", "30");
+    }
+    function unhighlightNode(nd) {
+        var s = nd.querySelector("polygon, ellipse, path"); if (!s) return;
+        s.removeAttribute("filter"); s.setAttribute("stroke", s._origStroke || ""); s.setAttribute("stroke-width", s._origSW || "1");
+    }
+
+    function getSvgNodeById(id) {
+        var found = null; document.querySelectorAll(".node-has-tip").forEach(function(nd) { if (nd.getAttribute("data-nodeid") === id) found = nd; }); return found;
+    }
+
+    function selectNode(nd, nid) {
+        if (selectedNodes.has(nid)) return;
+        selectedNodes.add(nid); highlightNode(nd);
+        getIncidentEdges(nid).forEach(function(eg) {
+            var c = edgeRefCount.get(eg) || 0; edgeRefCount.set(eg, c + 1); if (c === 0) applyEdgeHL(eg, false);
+        });
+    }
+    function deselectNode(nd, nid) {
+        if (!selectedNodes.has(nid)) return;
+        selectedNodes.delete(nid); unhighlightNode(nd);
+        getIncidentEdges(nid).forEach(function(eg) {
+            var c = edgeRefCount.get(eg) || 0;
+            if (c === 1) { edgeRefCount.delete(eg); removeEdgeHL(eg); } else if (c > 1) edgeRefCount.set(eg, c - 1);
+        });
+        hideHoverTip();
+    }
+
+    function clearShiftSel() {
+        shiftSel.forEach(function(id) { var nd = getSvgNodeById(id); if (nd) unhighlightNode(nd); });
+        shiftSel = []; hideTotalEffect(); resetHighlighting();
+    }
+
+    function initSidebarFooter() {
+        var footer = document.getElementById("sidebar-footer-area"); if (!footer) return;
+        var dataset = document.getElementById("sidebar-html-container").dataset;
+        footer.innerHTML = 
+            '<div class="summary-card"><div class="summary-title" id="summary-title-el">Causal Network Architecture Summary</div>' +
+            '<div class="summary-list"><div class="summary-item" id="summary-item-total">Total Causal Pathways Listed: <strong>' + dataset.totalPathways + '</strong></div>' +
+            '<div class="summary-item" id="summary-item-highest">Highest Direct Causal Path: <strong id="summary-highest-link">[' + dataset.highestSrc + ' -> ' + dataset.highestTgt + '] = ' + dataset.highestVal + '</strong></div>' +
+            '<div class="summary-item" id="summary-item-lowest">Lowest Direct Causal Path: <strong id="summary-lowest-link">[' + dataset.lowestSrc + ' -> ' + dataset.lowestTgt + '] = ' + dataset.lowestVal + '</strong></div></div></div>' +
+            '<div class="toggle-box"><button id="btn-html-en" class="btn-html">English</button><button id="btn-html-jp" class="btn-html">日本語</button>' +
+            '<button id="btn-html-calc" class="btn-html btn-paths">経路非表示</button></div>';
+
+        function bindBtn(id, cb) {
+            var btn = document.getElementById(id);
+            if(btn) {
+                btn.addEventListener("click", function(e){ e.preventDefault(); e.stopPropagation(); cb(); });
+                btn.addEventListener("touchend", function(e){ e.preventDefault(); e.stopPropagation(); cb(); });
+            }
+        }
+
+        bindBtn("btn-html-en", function() { setLanguage("en"); });
+        bindBtn("btn-html-jp", function() { setLanguage("jp"); });
+        bindBtn("btn-html-calc", function() { showCalc = !showCalc; updateCalcButtonLabel(); _renderTotalEffect(); });
+    }
+
+    function setLanguage(lang) {
+        currentLang = lang;
+        var btnEn = document.getElementById("btn-html-en"), btnJp = document.getElementById("btn-html-jp");
+        if (btnEn && btnJp) { if (lang === "en") { btnEn.classList.add("active-lang"); btnJp.classList.remove("active-lang"); } else { btnJp.classList.add("active-lang"); btnEn.classList.remove("active-lang"); } }
+        document.querySelectorAll(".node-has-tip").forEach(function(nd) {
+            var txts = nd.querySelectorAll("text"); var txEl = txts[txts.length - 1];
+            if (txEl) { txEl.textContent = lang === "en" ? nd.getAttribute("data-label-en") : nd.getAttribute("data-label-jp"); }
+        });
+        hideHoverTip();
+        updateCalcButtonLabel(); _renderTotalEffect();
+    }
+
+    function updateCalcButtonLabel() {
+        var btn = document.getElementById("btn-html-calc"); if (!btn) return;
+        var isEn = (currentLang === "en"); btn.textContent = showCalc ? (isEn ? "Hide Paths" : "経路非表示") : (isEn ? "Show Paths" : "経路表示");
+        if (showCalc) btn.classList.add("active-paths"); else btn.classList.remove("active-paths");
+    }
+
+    // ── DOUBLE-TAP & CLICK LOGIC ──
+    var lastTapTime = 0;
+    var lastTappedNode = null;
+
+    document.querySelectorAll(".node-has-tip").forEach(function(nd) {
+        var nid = nd.getAttribute("data-nodeid") || ""; var rawTip = nd.getAttribute("data-tooltip") || "";
+
+        nd.addEventListener("mouseenter", function(e) { if (!selectedNodes.has(nid) && shiftSel.indexOf(nid) === -1) { highlightNode(nd); showHoverTip(rawTip, e.clientX, e.clientY); } });
+        nd.addEventListener("mousemove", function(e) { if (!selectedNodes.has(nid) && shiftSel.indexOf(nid) === -1 && tipG.style.display !== "none") { showHoverTip(rawTip, e.clientX, e.clientY); } });
+        nd.addEventListener("mouseleave", function() { if (!selectedNodes.has(nid) && shiftSel.indexOf(nid) === -1) { unhighlightNode(nd); hideHoverTip(); } });
+
+        function handleNodeInteraction(e) {
+            e.preventDefault(); e.stopPropagation();
+
+            var currentTime = new Date().getTime();
+            if (e.type === 'click' && (currentTime - lastTapTime < 100)) return;
+
+            var tapLength = currentTime - lastTapTime;
+            var isDoubleTap = (tapLength < 400 && tapLength > 0 && lastTappedNode === nid);
+
+            var isLinkAction = isDoubleTap || e.shiftKey;
+
+            if (isLinkAction) {
+                hideHoverTip();
+                if (shiftSel.length === 2) clearShiftSel();
+                if (shiftSel.indexOf(nid) === -1) {
+                    shiftSel.push(nid);
+                    var s = nd.querySelector("polygon, ellipse, path");
+                    if (s) {
+                        s._origStroke = s.getAttribute("stroke")       || "";
+                        s._origSW     = s.getAttribute("stroke-width") || "1";
+                        s.setAttribute("stroke",       shiftSel.length === 1 ? "#3B82F6" : "#8B5CF6");
+                        s.setAttribute("stroke-width", "28"); s.setAttribute("filter", "url(#node-glow)");
+                    }
+                }
+                if (shiftSel.length === 2) {
+                    var resObj = calcTotalEffectDecomposition(shiftSel[0], shiftSel[1]);
+                    showTotalEffect(shiftSel[0], shiftSel[1], resObj);
+                    var allActivePaths = [].concat((resObj.posPaths || []).slice(0, 6), (resObj.negPaths || []).slice(0, 6));
+                    highlightPaths(allActivePaths, shiftSel[0], shiftSel[1]);
+                }
+                lastTapTime = 0; 
+            } else {
+
+                if (shiftSel.length !== 1) {
+                    clearShiftSel();
+                }
+
+                if (window.innerWidth <= 768) {
+                     var clientX = 0, clientY = 0;
+                     if (e.type.includes('touch') && e.changedTouches && e.changedTouches.length > 0) {
+                         clientX = e.changedTouches[0].clientX;
+                         clientY = e.changedTouches[0].clientY;
+                     } else {
+                         clientX = e.clientX;
+                         clientY = e.clientY;
+                     }
+                     showHoverTip(rawTip, clientX, clientY);
+                }
+                if (selectedNodes.has(nid)) deselectNode(nd, nid); else selectNode(nd, nid);
+
+                lastTapTime = currentTime;
+                lastTappedNode = nid;
+            }
+        }
+
+        nd.addEventListener("click", handleNodeInteraction);
+        nd.addEventListener("touchend", handleNodeInteraction);
+    });
+
+    document.querySelectorAll(".node-has-tip").forEach(function(nd) { var texts = nd.querySelectorAll("text"); var textEl = texts[texts.length - 1]; });
+
+    function clearBg(e) {
+        if (e.target === svg || e.target.tagName === "svg") {
+            var toDesel = Array.from(selectedNodes);
+            toDesel.forEach(function(id) { var nd = getSvgNodeById(id); if (nd) deselectNode(nd, id); });
+            clearShiftSel(); hideHoverTip();
+            lastTapTime = 0;
+        }
+    }
+
+    svg.addEventListener("click", clearBg);
+    svg.addEventListener("touchend", function(e) {
+        if (!isTouchPanning) { clearBg(e); }
+    });
+
+    _renderTotalEffect();
+    initSidebarFooter();
+    setLanguage("jp");
+
+    // ─── UNIVERSAL RESIZER LOGIC ───
+    var resizer = document.getElementById('resizer');
+    var sidebar = document.getElementById('sidebar-html-container');
+    var svgContainer = document.getElementById('svg-container');
+    var isDraggingResizer = false;
+
+    function startResize(e) {
+        isDraggingResizer = true;
+        resizer.classList.add('is-dragging');
+        svgContainer.style.pointerEvents = 'none';
+        sidebar.style.pointerEvents = 'none';
+        document.body.style.userSelect = 'none';
+        document.body.style.cursor = window.innerWidth > 768 ? 'col-resize' : 'row-resize';
+    }
+
+    resizer.addEventListener('mousedown', startResize);
+    resizer.addEventListener('touchstart', function(e) { e.preventDefault(); startResize(e); }, {passive: false});
+
+    function doResize(e) {
+        if (!isDraggingResizer) return;
+        var clientX = e.type.includes('touch') ? e.touches[0].clientX : e.clientX;
+        var clientY = e.type.includes('touch') ? e.touches[0].clientY : e.clientY;
+
+        if (window.innerWidth > 768) {
+            var newWidth = window.innerWidth - clientX;
+            if (newWidth < 300) newWidth = 300;
+            if (newWidth > window.innerWidth * 0.8) newWidth = window.innerWidth * 0.8;
+            sidebar.style.width = newWidth + 'px';
+        } else {
+            var newHeight = clientY;
+            var minHeight = window.innerHeight * 0.2;
+            var maxHeight = window.innerHeight * 0.8;
+            if (newHeight < minHeight) newHeight = minHeight;
+            if (newHeight > maxHeight) newHeight = maxHeight;
+            svgContainer.style.height = newHeight + 'px';
+        }
+    }
+
+    document.addEventListener('mousemove', doResize);
+    document.addEventListener('touchmove', function(e) {
+        if (isDraggingResizer) { e.preventDefault(); doResize(e); }
+    }, {passive: false});
+
+    function stopResize() {
+        if (isDraggingResizer) {
+            isDraggingResizer = false;
+            resizer.classList.remove('is-dragging');
+            document.body.style.cursor = '';
+            svgContainer.style.pointerEvents = '';
+            sidebar.style.pointerEvents = '';
+            document.body.style.userSelect = '';
+        }
+    }
+
+    document.addEventListener('mouseup', stopResize);
+    document.addEventListener('touchend', stopResize);
+    })();
+    </script>
+</body>
+</html>
