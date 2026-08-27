@@ -940,7 +940,8 @@
 
     var isPanning = false;
     var startPoint = { x: 0, y: 0 };
-    var startTransform = { x: 0, y: 0 };
+    //var startTransform = { x: 0, y: 0 };
+
 
     svg.addEventListener("wheel", function(e) {
         e.preventDefault();
@@ -956,24 +957,34 @@
         applyTransform();
     }, { passive: false });
 
+    // --- MOUSE PANNING FIX ---
     svg.addEventListener("mousedown", function(e) {
         if (e.target.closest('#graph-layer') && !e.target.closest('.node-has-tip')) {
-            isPanning = true; startPoint = { x: e.clientX, y: e.clientY }; startTransform = { x: transform.x, y: transform.y };
+            isPanning = true; 
+            startPoint = { x: e.clientX, y: e.clientY }; 
         }
     });
+
     svg.addEventListener("mousemove", function(e) {
         if (isPanning) {
-            var PAN_SPEED = 1.5;
-            var dx = (e.clientX - startPoint.x) * (1 / transform.scale) * PAN_SPEED;
-            var dy = (e.clientY - startPoint.y) * (1 / transform.scale) * PAN_SPEED;
-            transform.x = startTransform.x + dx * transform.scale;
-            transform.y = startTransform.y + dy * transform.scale;
+            // Calculate absolute 1-to-1 pixel distance moved since last frame
+            var dx = e.clientX - startPoint.x;
+            var dy = e.clientY - startPoint.y;
+
+            transform.x += dx;
+            transform.y += dy;
+
+            // Reset start point for the next movement frame
+            startPoint = { x: e.clientX, y: e.clientY }; 
+
             applyTransform();
         }
     });
+
     svg.addEventListener("mouseup", function() { isPanning = false; });
     svg.addEventListener("mouseleave", function() { isPanning = false; });
 
+    // --- TOUCH PANNING FIX ---
     var isTouchPanning = false;
     var lastTouch = { x: 0, y: 0 };
     var initialPinchDist = null;
@@ -999,14 +1010,18 @@
     svg.addEventListener("touchmove", function(e) {
         if (isTouchPanning && e.touches.length === 1) {
             e.preventDefault(); 
-            var PAN_SPEED = 1.5;
-            var dx = (e.touches[0].clientX - lastTouch.x) * (1 / transform.scale) * PAN_SPEED;
-            var dy = (e.touches[0].clientY - lastTouch.y) * (1 / transform.scale) * PAN_SPEED;
-            transform.x += dx * transform.scale;
-            transform.y += dy * transform.scale;
+            // Absolute 1-to-1 pixel distance tracking for touch
+            var dx = e.touches[0].clientX - lastTouch.x;
+            var dy = e.touches[0].clientY - lastTouch.y;
+
+            transform.x += dx;
+            transform.y += dy;
+
             lastTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
             applyTransform();
+
         } else if (e.touches.length === 2 && initialPinchDist) {
+            // ... (keep your exact existing pinch-to-zoom logic here) ...
             e.preventDefault();
             var currentDist = getDistance(e.touches);
             var zoomFactor = currentDist / initialPinchDist;
@@ -1384,14 +1399,48 @@
 
     function setLanguage(lang) {
         currentLang = lang;
+        var isEn = (lang === "en");
         var btnEn = document.getElementById("btn-html-en"), btnJp = document.getElementById("btn-html-jp");
-        if (btnEn && btnJp) { if (lang === "en") { btnEn.classList.add("active-lang"); btnJp.classList.remove("active-lang"); } else { btnJp.classList.add("active-lang"); btnEn.classList.remove("active-lang"); } }
+        if (btnEn && btnJp) { 
+            if (isEn) { btnEn.classList.add("active-lang"); btnJp.classList.remove("active-lang"); } 
+            else { btnJp.classList.add("active-lang"); btnEn.classList.remove("active-lang"); } 
+        }
+
+        // NEW: Helper function to fetch the translated label for the footer nodes
+        function getLabel(id) {
+            var nd = getSvgNodeById(id);
+            return nd ? (isEn ? nd.getAttribute("data-label-en") : nd.getAttribute("data-label-jp")) : id;
+        }
+
+        // 1. Update Graph Nodes
         document.querySelectorAll(".node-has-tip").forEach(function(nd) {
             var txts = nd.querySelectorAll("text"); var txEl = txts[txts.length - 1];
-            if (txEl) { txEl.textContent = lang === "en" ? nd.getAttribute("data-label-en") : nd.getAttribute("data-label-jp"); }
+            if (txEl) { txEl.textContent = isEn ? nd.getAttribute("data-label-en") : nd.getAttribute("data-label-jp"); }
         });
+
+        // 2. Update Footer Summary 
+        var dataset = document.getElementById("sidebar-html-container").dataset;
+        var elTitle = document.getElementById("summary-title-el");
+        var elTotal = document.getElementById("summary-item-total");
+        var elHigh = document.getElementById("summary-item-highest");
+        var elLow = document.getElementById("summary-item-lowest");
+
+        // NEW: Look up the translated names for the Highest/Lowest paths
+        var highSrc = getLabel(dataset.highestSrc);
+        var highTgt = getLabel(dataset.highestTgt);
+        var lowSrc  = getLabel(dataset.lowestSrc);
+        var lowTgt  = getLabel(dataset.lowestTgt);
+
+        if(elTitle) elTitle.innerText = isEn ? "Causal Network Architecture Summary" : "因果ネットワーク構造の概要";
+        if(elTotal) elTotal.innerHTML = (isEn ? "Total Causal Pathways Listed: " : "リストされた全因果パス数: ") + "<strong>" + dataset.totalPathways + "</strong>";
+
+        // NEW: Inject the translated 'highSrc', 'highTgt', etc. instead of the raw dataset variables
+        if(elHigh) elHigh.innerHTML = (isEn ? "Highest Direct Causal Path: " : "最大の直接因果パス: ") + "<strong>[" + highSrc + " \u279C " + highTgt + "] = " + dataset.highestVal + "</strong>";
+        if(elLow) elLow.innerHTML = (isEn ? "Lowest Direct Causal Path: " : "最小の直接因果パス: ") + "<strong>[" + lowSrc + " \u279C " + lowTgt + "] = " + dataset.lowestVal + "</strong>";
+
         hideHoverTip();
-        updateCalcButtonLabel(); _renderTotalEffect();
+        updateCalcButtonLabel(); 
+        _renderTotalEffect();
     }
 
     function updateCalcButtonLabel() {
